@@ -44,7 +44,13 @@ body {
   letter-spacing: 2px;
 }
 .sync-badge { color: #8fa893; font-size: 0.85rem; }
-.currency-strip { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.88rem; color: #d8ceb8; }
+.currency-strip { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.84rem; color: #d8ceb8; }
+.cur-pill {
+  background: #17130f;
+  border: 1px solid #3c3022;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
 
 /* 角色狀態與血魔經驗條 */
 .status-bar {
@@ -63,14 +69,15 @@ body {
   background: #1c1610;
   display: grid;
   place-items: center;
-  font-size: 0.8rem;
-  color: #9e8c70;
+  font-size: 0.82rem;
+  color: #d4b26a;
+  font-weight: bold;
 }
 .char-name { font-weight: bold; color: #f0e4cc; }
 .char-sub { font-size: 0.84rem; color: #9a8f7e; }
 
 .bars-wrap { display: flex; flex-direction: column; gap: 8px; }
-.bar-row { display: grid; grid-template-columns: 44px 1fr 90px; gap: 10px; align-items: center; font-size: 0.86rem; }
+.bar-row { display: grid; grid-template-columns: 44px 1fr 96px; gap: 10px; align-items: center; font-size: 0.86rem; }
 .bar-track { height: 10px; background: #221d17; border-radius: 999px; overflow: hidden; border: 1px solid #3c3124; }
 .bar-fill { height: 100%; width: 0%; transition: width 0.2s ease; }
 .bar-fill.hp { background: linear-gradient(90deg, #7c1d18, #c93b2b); }
@@ -89,7 +96,17 @@ body {
 }
 .strip-title { color: #d4b26a; font-weight: bold; }
 .strip-grid { display: grid; grid-template-columns: repeat(5, minmax(110px, 1fr)); gap: 8px; }
-.strip-cell { background: #14110e; border: 1px solid #2e251b; border-radius: 4px; padding: 6px 10px; }
+.strip-cell {
+  background: #14110e;
+  border: 1px solid #2e251b;
+  border-radius: 4px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.strip-cell.clickable { cursor: pointer; }
+.strip-cell.clickable:hover { border-color: #9e7e46; }
 
 /* 分頁列 */
 .main-tabs { display: flex; gap: 6px; padding: 8px; flex-wrap: wrap; }
@@ -104,11 +121,12 @@ body {
 }
 .tab-btn.active { background: #2c2216; color: #f0cf88; border-color: #b6904d; }
 .save-btn { margin-left: auto; color: #d9c496; }
+.save-btn + .save-btn { margin-left: 0; }
 
 /* 雙欄工作區 */
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -121,14 +139,31 @@ body {
 .banner-card {
   min-height: 220px;
   background:
-    linear-gradient(90deg, rgba(10, 9, 8, 0.92) 0%, rgba(10, 9, 8, 0.45) 65%, rgba(10, 9, 8, 0.25) 100%),
-    repeating-linear-gradient(45deg, #1b1510 0 12px, #14100c 12px 24px);
+    linear-gradient(90deg, rgba(10, 9, 8, 0.92) 0%, rgba(10, 9, 8, 0.55) 65%, rgba(10, 9, 8, 0.28) 100%),
+    repeating-linear-gradient(45deg, #1f1710 0 12px, #14100c 12px 24px);
   display: flex;
   align-items: center;
   padding: 24px;
 }
 .zone-title { margin: 4px 0 14px; font-size: clamp(1.5rem, 2.6vw, 2.2rem); color: #f3e7cf; }
 .banner-actions, .inline-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* 技能連線列 */
+.link-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+.link-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: #e6dcc8;
+}
 
 /* 按鈕與方塊網格 */
 .poe-btn {
@@ -140,7 +175,8 @@ body {
   cursor: pointer;
   font-size: 0.92rem;
 }
-.poe-btn:hover { border-color: #d4b26a; background: #31271d; }
+.poe-btn:hover:not(:disabled) { border-color: #d4b26a; background: #31271d; }
+.poe-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .poe-btn.primary { border-color: #b54538; color: #ffd2cc; }
 
 .action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
@@ -153,9 +189,10 @@ body {
   gap: 4px;
   color: #e6dcc8;
 }
+.tile-btn:hover { border-color: #b6904d; }
 .tile-btn span { font-size: 0.82rem; color: #968b7b; }
 
-/* 裝備框 */
+/* 裝備框（工坊） */
 .poe-tooltip {
   background: #0c0b0a;
   border: 2px solid #7d623b;
@@ -164,26 +201,466 @@ body {
   padding-bottom: 10px;
 }
 .tooltip-header {
-  background: linear-gradient(90deg, #1b1712 0%, #3d3221 50%, #1b1712 100%);
-  padding: 10px;
+  position: relative;
+  overflow: hidden;
+  background: var(--faction-bg, linear-gradient(90deg, #1b1712 0%, #3d3221 50%, #1b1712 100%));
+  padding: 10px 0;
   border-bottom: 1px solid #5c4a32;
   color: #ffff77;
   font-weight: bold;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+.tooltip-header.rarity-magic {
+  background: var(--faction-bg, linear-gradient(90deg, #101724 0%, #243b61 50%, #101724 100%));
+  border-bottom-color: #466ea8;
+  color: #88a8ff;
+}
+.tooltip-header.rarity-normal {
+  background: var(--faction-bg, linear-gradient(90deg, #181716 0%, #2d2b28 50%, #181716 100%));
+  border-bottom-color: #555;
+  color: #e5e2dc;
+}
+.tooltip-header.rarity-exalted {
+  background: var(--faction-bg, linear-gradient(90deg, #29190b 0%, #6b4216 50%, #29190b 100%));
+  border-bottom-color: #d99b38;
+  color: #ffd573;
+}
+.tooltip-meta {
+  font-size: 0.8rem;
+  color: #9e9382;
+  padding: 6px 12px 0;
 }
 .tooltip-section { padding: 10px 14px; border-bottom: 1px solid #2e261d; }
 .tooltip-section:last-child { border-bottom: none; }
 .mod-line { color: #8888ff; margin: 3px 0; }
+.mod-line.tier-1 { color: #f3d27a; font-weight: 600; }
+.mod-line.tier-2 { color: #8fa8ff; }
+.mod-line.tier-3 { color: #7882b8; }
 .mod-tag { color: #8c8273; margin-right: 4px; font-size: 0.84rem; }
 .stat-val { color: #ffffff; }
 
+/* POE 雙翼頭飾與自訂勢力圖示 */
+.poe-wings-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.poe-wings-wrap.edge-to-edge {
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  padding: 0;
+}
+
+.poe-wing-svg {
+  width: 34px;
+  height: 18px;
+  flex: 0 0 auto;
+  opacity: 0.92;
+}
+
+.poe-wing-svg.flip {
+  transform: scaleX(-1);
+}
+
+.poe-wings-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  padding: 0 8px;
+}
+
+.poe-faction-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.poe-faction-slot.is-left {
+  margin: 0;
+}
+
+.poe-faction-slot.is-right {
+  margin: 0;
+}
+
+.poe-faction-fallback {
+  align-items: center;
+  justify-content: center;
+}
+
+.poe-faction-img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  opacity: 0.98;
+  border-radius: 0;
+  filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.85));
+}
+
+.poe-faction-img.flip {
+  transform: scaleX(-1);
+}
+
+.poe-faction-badge {
+  font-size: 0.72rem;
+  opacity: 0.92;
+  letter-spacing: 0.4px;
+}
+
+/* POE 懸停浮動 Tooltip */
+.poe-hover-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  display: none;
+  width: min(92vw, 410px);
+  background: #090807;
+  border: 1px solid #8c6d3f;
+  border-radius: 4px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.92);
+  text-align: center;
+  overflow: hidden;
+}
+
+.poe-hover-tooltip.visible {
+  display: block;
+}
+
+.poe-hover-header {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 0;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid #4d3e2b;
+  color: #ffff77;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  background: var(--faction-bg, linear-gradient(90deg, #1c1608 0%, #5c4916 50%, #1c1608 100%));
+}
+
+.poe-hover-header.rarity-normal {
+  background: var(--faction-bg, linear-gradient(90deg, #141312 0%, #34322f 50%, #141312 100%));
+  color: #e5e2dc;
+}
+
+.poe-hover-header.rarity-magic {
+  background: var(--faction-bg, linear-gradient(90deg, #0c1624 0%, #264575 50%, #0c1624 100%));
+  color: #88a8ff;
+}
+
+.poe-hover-header.rarity-rare {
+  background: var(--faction-bg, linear-gradient(90deg, #1c1608 0%, #5c4916 50%, #1c1608 100%));
+  color: #ffff77;
+}
+
+.poe-hover-header.rarity-exalted {
+  background: var(--faction-bg, linear-gradient(90deg, #241406 0%, #7d4a14 50%, #241406 100%));
+  color: #ffd573;
+}
+
+/* 勢力底色／雙勢力漸層（由 JS 設定 --faction-left / --faction-right 或 --faction-bg） */
+.poe-hover-header.has-faction,
+.tooltip-header.has-faction,
+.inv-inspect-header.has-faction {
+  background: var(
+    --faction-bg,
+    linear-gradient(
+      90deg,
+      var(--faction-left, #3a2e1d) 0%,
+      var(--faction-right, var(--faction-left, #3a2e1d)) 100%
+    )
+  );
+}
+
+.poe-hover-header::after,
+.tooltip-header::after,
+.inv-inspect-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.28) 100%);
+}
+
+.poe-hover-header > *,
+.tooltip-header > *,
+.inv-inspect-header > * {
+  position: relative;
+  z-index: 1;
+}
+
+.poe-hover-section {
+  padding: 9px 14px;
+  border-bottom: 1px solid #2a2219;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  background: #090807;
+}
+
+.poe-hover-section:last-child {
+  border-bottom: none;
+}
+
+.poe-hover-stat-label {
+  color: #9c9181;
+}
+
+.poe-hover-stat-val {
+  color: #7ca6ff;
+  font-weight: 600;
+}
+
+.poe-hover-mod {
+  color: #8888ff;
+  margin: 4px 0;
+}
+
+.poe-hover-mod-detail {
+  font-size: 0.76rem;
+  color: #d4be8d;
+  margin-top: 2px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.poe-hover-footer {
+  padding: 6px 12px;
+  font-size: 0.76rem;
+  color: #9c9181;
+  background: #120f0c;
+  border-top: 1px solid #261f17;
+}
+
+/* 怪物血條 */
+.enemy-hp-track {
+  height: 10px;
+  background: #241614;
+  border: 1px solid #5a2b24;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 8px 0;
+}
+.enemy-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6e1612, #d43b2a);
+  transition: width 0.2s ease;
+}
+
+/* POE 背包雙欄、稀有度與檢視窗 */
+.inv-equipped-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.inv-slot-box {
+  background: #14110e;
+  border: 1px solid #3c3022;
+  border-radius: 5px;
+  padding: 8px 10px;
+  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+.inv-slot-box:hover { border-color: #b6904d; }
+.inv-slot-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.inv-filter-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+}
+.inv-filter-btn {
+  background: #17130f;
+  color: #b5aa99;
+  border: 1px solid #3f3324;
+  border-radius: 999px;
+  padding: 4px 12px;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.inv-filter-btn.active {
+  background: #2c2216;
+  color: #f0cf88;
+  border-color: #b6904d;
+}
+.inv-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 0.95fr);
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+.inv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+.inv-card {
+  background: #120f0c;
+  border: 1px solid #4d3e2b;
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.inv-card:hover { transform: translateY(-1px); }
+.inv-card.selected { box-shadow: 0 0 0 1px #e2c078 inset; }
+.inv-card.rarity-normal { border-color: #66625c; }
+.inv-card.rarity-magic { border-color: #466ea8; }
+.inv-card.rarity-rare { border-color: #b89f38; }
+.inv-card.rarity-exalted { border-color: #e39b2b; }
+.inv-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+}
+.inv-card-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.inv-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.inv-card-title { font-weight: bold; font-size: 0.92rem; }
+.rarity-normal .inv-card-title { color: #e5e2dc; }
+.rarity-magic .inv-card-title { color: #88a8ff; }
+.rarity-rare .inv-card-title { color: #ffff77; }
+.rarity-exalted .inv-card-title { color: #ffd573; }
+.inv-slot-badge, .inv-lock-badge {
+  font-size: 0.74rem;
+  color: #b8aa95;
+  background: #1d1813;
+  border: 1px solid #3c3022;
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.inv-lock-badge {
+  color: #f0cf88;
+  border-color: #8c6d3f;
+  background: #292014;
+}
+.inv-faction-badge {
+  font-size: 0.72rem;
+  color: var(--faction-color, #e2c078);
+  background: rgba(20, 17, 14, 0.9);
+  border: 1px solid var(--faction-color, #8c6d3f);
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.inv-card .poe-faction-img,
+.inv-slot-box .poe-faction-img {
+  width: 20px;
+  height: 20px;
+}
+.inv-card .poe-wing-svg,
+.inv-slot-box .poe-wing-svg {
+  width: 22px;
+  height: 12px;
+}
+.inv-card[data-faction]:not([data-faction=""]) {
+  box-shadow: 0 0 0 1px rgba(226, 192, 120, 0.18);
+}
+.inv-inspect-panel {
+  position: sticky;
+  top: 12px;
+  background: #0d0b09;
+  border: 1px solid #5e4b32;
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inv-inspect-header {
+  position: relative;
+  overflow: hidden;
+  padding: 8px 0;
+  border-radius: 4px;
+  font-weight: bold;
+  text-align: center;
+  border: 1px solid #5c4a32;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  background: var(--faction-bg, #1d1711);
+}
+.inv-compare-box {
+  background: #181410;
+  border: 1px solid #2e251b;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.delta-pos { color: #79c79b; }
+.delta-neg { color: #e07a6e; }
+.delta-eq { color: #968b7b; }
+.inv-card-mods {
+  font-size: 0.84rem;
+  color: #b5aa99;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.inv-card-actions { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
+
 /* 側欄 */
 .side-box { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.side-header { display: flex; justify-content: space-between; font-weight: bold; color: #e2c078; }
-.chat-placeholder { min-height: 150px; background: #120f0c; border: 1px solid #2b2219; border-radius: 4px; padding: 10px; }
+.side-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #e2c078; }
+.mini-link {
+  background: transparent;
+  border: 1px solid #4d3e2b;
+  color: #cfc6b8;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.chat-feed {
+  max-height: 200px;
+  overflow: auto;
+  background: #120f0c;
+  border: 1px solid #2b2219;
+  border-radius: 4px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.chat-msg-author { color: #e2c078; font-weight: bold; }
 .chat-input-row { display: flex; gap: 8px; }
 .chat-input { flex: 1; background: #120f0c; border: 1px solid #3c3124; color: #e6dcc8; padding: 8px 10px; border-radius: 4px; }
 .log-panel { font-family: ui-monospace, Consolas, monospace; font-size: 0.84rem; max-height: 260px; overflow: auto; }
 .log-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.exp-row { display: flex; justify-content: space-between; font-size: 0.86rem; }
 
 .muted { color: #968b7b; }
 .accent { color: #79c79b; }
@@ -193,4 +670,6 @@ body {
   .progress-strip { grid-template-columns: 1fr; }
   .strip-grid { grid-template-columns: repeat(2, 1fr); }
   .workspace { grid-template-columns: 1fr; }
+  .inv-workspace { grid-template-columns: 1fr; }
+  .inv-inspect-panel { position: static; }
 }

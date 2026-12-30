@@ -1,42 +1,42 @@
-export function createTriggerBus(maxDepth = 3) {
+export function createTriggerBus(defaultCooldown = 2) {
   const listeners = new Map();
+  const cooldowns = new Map();
 
   return {
-    on(event, fn, options = {}) {
-      if (!listeners.has(event)) listeners.set(event, []);
-      listeners.get(event).push({
-        fn,
-        cooldownTurns: options.cooldownTurns ?? 0,
-        remainingTurns: 0,
-        id: options.id ?? `${event}_${listeners.get(event).length}`,
+    on(eventName, handler, options = {}) {
+      const list = listeners.get(eventName) ?? [];
+      const id = options.id ?? `trigger_${list.length}`;
+      list.push({
+        id,
+        cooldownTurns: Math.max(0, options.cooldownTurns ?? defaultCooldown),
+        handler,
       });
+      listeners.set(eventName, list);
+      if (!cooldowns.has(id)) cooldowns.set(id, 0);
     },
-
-    clear() {
-      listeners.clear();
-    },
-
-    tickTurns(steps = 1) {
-      for (const entries of listeners.values()) {
-        for (const entry of entries) {
-          if (entry.remainingTurns > 0) {
-            entry.remainingTurns = Math.max(0, entry.remainingTurns - steps);
-          }
+    emit(eventName, payload) {
+      const list = listeners.get(eventName) ?? [];
+      for (const item of list) {
+        const left = cooldowns.get(item.id) ?? 0;
+        if (left > 0) continue;
+        item.handler(payload);
+        if (item.cooldownTurns > 0) {
+          cooldowns.set(item.id, item.cooldownTurns);
         }
       }
     },
-
-    emit(event, payload, depth = 0) {
-      if (depth > maxDepth) return;
-      const entries = listeners.get(event) ?? [];
-
-      for (const entry of entries) {
-        if (entry.remainingTurns > 0) continue;
-
-        entry.remainingTurns = entry.cooldownTurns;
-        entry.fn(payload, (nextEvent, nextPayload) => {
-          this.emit(nextEvent, nextPayload, depth + 1);
-        });
+    tickTurns(turns = 1) {
+      const step = Math.max(0, turns);
+      for (const [id, left] of cooldowns.entries()) {
+        cooldowns.set(id, Math.max(0, left - step));
+      }
+    },
+    getCooldown(id) {
+      return cooldowns.get(id) ?? 0;
+    },
+    resetCooldowns() {
+      for (const id of cooldowns.keys()) {
+        cooldowns.set(id, 0);
       }
     },
   };

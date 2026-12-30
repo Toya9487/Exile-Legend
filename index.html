@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>(空格)</title>
+  <title>流亡者傳說 — 文字刷寶與構築實驗室</title>
   <link rel="stylesheet" href="./assets/styles/main.css" />
 </head>
 <body>
@@ -11,43 +11,37 @@
     <!-- 頂部列 -->
     <header class="topbar poe-panel">
       <div class="brand-wrap">
-        <h1 class="brand-title">(空格)</h1>
-        <span class="sync-badge">(空格)</span>
+        <h1 class="brand-title">流亡者傳說</h1>
+        <span class="sync-badge">本機同步</span>
       </div>
-      <div class="currency-strip">
-        <span class="cur-item">(空格)</span>
-        <span class="cur-item">(空格)</span>
-        <span class="cur-item">(空格)</span>
-        <span class="cur-item">(空格)</span>
-        <span class="cur-item">(空格)</span>
-      </div>
+      <div id="currencyStrip" class="currency-strip"></div>
     </header>
 
     <!-- 角色狀態與生命／魔力／經驗條 -->
     <section class="status-bar poe-panel">
       <div class="char-meta">
-        <div class="avatar-box">(空格)</div>
+        <div class="avatar-box">流亡者</div>
         <div>
-          <div class="char-name">(空格)</div>
-          <div class="char-sub">(空格)</div>
-          <div class="char-sub">(空格)</div>
+          <div class="char-name">無名流亡者</div>
+          <div class="char-sub">公會：尚未加入</div>
+          <div id="charMetaSub" class="char-sub">等級 5・冒險者・疲勞 0</div>
         </div>
       </div>
       <div class="bars-wrap">
         <div class="bar-row">
           <span class="bar-label">生命</span>
           <div class="bar-track"><div id="hpFill" class="bar-fill hp"></div></div>
-          <span id="hpText" class="bar-val">(空格)</span>
+          <span id="hpText" class="bar-val">100 / 100</span>
         </div>
         <div class="bar-row">
           <span class="bar-label">魔力</span>
           <div class="bar-track"><div id="manaFill" class="bar-fill mana"></div></div>
-          <span id="manaText" class="bar-val">(空格)</span>
+          <span id="manaText" class="bar-val">50 / 50</span>
         </div>
         <div class="bar-row">
           <span class="bar-label">經驗</span>
           <div class="bar-track"><div id="expFill" class="bar-fill exp"></div></div>
-          <span id="expText" class="bar-val">(空格)</span>
+          <span id="expText" class="bar-val">0 / 100</span>
         </div>
       </div>
     </section>
@@ -55,25 +49,13 @@
     <!-- 今日進度 -->
     <section class="progress-strip poe-panel">
       <div class="strip-title">今日進度</div>
-      <div class="strip-grid">
-        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
-        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
-        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
-        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
-        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
-      </div>
+      <div id="dailyGrid" class="strip-grid"></div>
     </section>
 
     <!-- 副本剩餘 -->
     <section class="progress-strip poe-panel">
       <div class="strip-title">副本剩餘</div>
-      <div class="strip-grid">
-        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
-        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
-        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
-        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
-        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
-      </div>
+      <div id="dungeonGrid" class="strip-grid"></div>
     </section>
 
     <!-- 主分頁列 -->
@@ -82,9 +64,14 @@
       <button class="tab-btn" data-tab="character" type="button">角色</button>
       <button class="tab-btn" data-tab="crafting" type="button">工坊</button>
       <button class="tab-btn" data-tab="passives" type="button">天賦</button>
-      <button class="tab-btn" data-tab="market" type="button">(空格)</button>
-      <button class="tab-btn" data-tab="guild" type="button">(空格)</button>
+      <button class="tab-btn" data-tab="inventory" type="button">背包</button>
+      <button class="tab-btn" data-tab="market" type="button">市集</button>
+      <button class="tab-btn" data-tab="guild" type="button">公會</button>
       <button id="saveBtn" class="save-btn" type="button">儲存進度</button>
+      <button id="resetSaveBtn" class="save-btn" type="button">清除存檔</button>
+      <button id="exportSaveBtn" class="save-btn" type="button">匯出存檔</button>
+      <button id="importSaveBtn" class="save-btn" type="button">匯入存檔</button>
+      <input id="importSaveFile" type="file" accept="application/json" hidden />
     </nav>
 
     <!-- 下方雙欄：左主區 / 右側欄 -->
@@ -95,45 +82,57 @@
           <div class="banner-card poe-panel">
             <div class="banner-overlay">
               <div class="muted">目前所在地</div>
-              <h2 id="zoneTitle" class="zone-title">(空格)</h2>
+              <h2 id="zoneTitle" class="zone-title">第一階：暮光木樁</h2>
               <div class="banner-actions">
                 <select id="tierSelect" class="poe-btn">
-                  <option value="t1">第一階：(空格)</option>
-                  <option value="t2">第二階：(空格)</option>
-                  <option value="t3">第三階：(空格)</option>
+                  <option value="t1">第一階：暮光木樁（Lv.6・火抗 25%・反擊 12）</option>
+                  <option value="t2">第二階：餘燼守衛（Lv.18・火抗 45%・反擊 24）</option>
+                  <option value="t3">第三階：灰燼領主（Lv.35・火抗 65%・反擊 42）</option>
+                  <option value="t4">第四階：熔核看守（Lv.48・火抗 68%・反擊 68）</option>
+                  <option value="t5">第五階：黑曜祭司（Lv.58・火抗 70%・反擊 105）</option>
+                  <option value="t6">第六階：裂隙使徒（Lv.67・火抗 72%・反擊 158）</option>
+                  <option value="t7">第七階：熾焰化身（Lv.75・火抗 73%・反擊 230）</option>
+                  <option value="t8">第八階：餘燼君王（Lv.82・火抗 74%・反擊 325）</option>
+                  <option value="t9">第九階：永劫塑界影（Lv.90・火抗 75%・反擊 450）</option>
+                  <option value="t10">第十階：終焉灰燼神（Lv.98・火抗 75%・反擊 620）</option>
                 </select>
-                <button id="attackBtn" class="poe-btn primary" type="button">揮擊目標</button>
+                <button id="attackBtn" class="poe-btn primary" type="button">出發攻擊</button>
+                <button id="autoAttackBtn" class="poe-btn" type="button">自動戰鬥：關</button>
+                <button id="teleportBtn" class="poe-btn" type="button">傳送地圖</button>
               </div>
             </div>
           </div>
 
+          <div class="poe-panel link-bar">
+            <span class="strip-title">技能連線</span>
+            <label class="link-toggle">
+              <input id="linkConcEffect" type="checkbox" checked />
+              集中效應（更多 25% 火焰傷害）
+            </label>
+            <label class="link-toggle">
+              <input id="linkCocFireball" type="checkbox" checked />
+              暴擊時施放：火球術（冷卻 2 回合）
+            </label>
+          </div>
+
           <div id="combatPanel" class="poe-panel"></div>
 
-          <div class="action-grid">
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button id="quickAttackTile" class="tile-btn poe-panel" type="button"><strong>傷害測試</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
-          </div>
+          <div id="actionGrid" class="action-grid"></div>
         </section>
 
         <!-- 分頁：角色 -->
         <section id="tab-character" class="tab-pane poe-panel">
-          <div>(空格)</div>
+          <div id="characterPanel" style="padding:16px;"></div>
         </section>
 
         <!-- 分頁：工坊 -->
         <section id="tab-crafting" class="tab-pane">
           <div id="itemTooltip" class="poe-tooltip"></div>
           <div class="inline-actions">
-            <button id="craftBtn" class="poe-btn" type="button">改造石</button>
-            <button id="rerollSuffixBtn" class="poe-btn" type="button">塑界後綴石</button>
+            <button id="craftBtn" class="poe-btn" type="button">改造石（重骰武器）</button>
+            <button id="rerollSuffixBtn" class="poe-btn" type="button">塑界後綴石（保留前綴）</button>
+            <button id="rerollPrefixBtn" class="poe-btn" type="button">點金石（保留後綴）</button>
+            <button id="exaltBtn" class="poe-btn" type="button">崇高石（增幅詞綴）</button>
           </div>
         </section>
 
@@ -142,41 +141,71 @@
           <div id="passivePanel" class="poe-panel"></div>
           <div class="inline-actions">
             <button id="passiveBtn" class="poe-btn" type="button">點亮下一個連線天賦</button>
+            <button id="resetPassiveBtn" class="poe-btn" type="button">重置天賦</button>
           </div>
         </section>
 
-        <!-- 其餘預留分頁 -->
-        <section id="tab-market" class="tab-pane poe-panel">(空格)</section>
-        <section id="tab-guild" class="tab-pane poe-panel">(空格)</section>
+        <!-- 分頁：背包 -->
+        <section id="tab-inventory" class="tab-pane poe-panel">
+          <div id="inventoryPanel"></div>
+          <div style="padding:0 16px 16px;">
+            <div class="inline-actions">
+              <button id="rollDropBtn" class="poe-btn" type="button">模擬掉落裝備</button>
+              <button id="salvageAllBtn" class="poe-btn" type="button">全部拆解為改造石</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 市集分頁 -->
+        <section id="tab-market" class="tab-pane poe-panel">
+          <div style="padding:16px;">
+            <h3 style="margin:0 0 8px;color:#e2c078;">流亡者市集</h3>
+            <p class="muted" style="margin:0 0 12px;">可用通貨兌換額外改造石或塑界後綴石（每次消耗 3 枚混沌石）。</p>
+            <div class="inline-actions">
+              <button id="buyAltBtn" class="poe-btn" type="button">兌換改造石 +5</button>
+              <button id="buySuffixOrbBtn" class="poe-btn" type="button">兌換塑界後綴石 +3</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 公會分頁 -->
+        <section id="tab-guild" class="tab-pane poe-panel">
+          <div style="padding:16px;">
+            <h3 style="margin:0 0 8px;color:#e2c078;">藏身處與公會</h3>
+            <p class="muted" style="margin:0;">目前尚未加入公會。完成第三階首領討伐後可解鎖公會旗幟與共享倉儲。</p>
+          </div>
+        </section>
       </main>
 
       <aside class="side-col">
         <section class="poe-panel side-box">
           <div class="side-header">
-            <span>(空格)</span>
-            <span class="muted">(空格)</span>
+            <span>冒險者廣場</span>
+            <button id="scrollChatBtn" class="mini-link" type="button">回到最新 ↓</button>
           </div>
-          <div class="chat-placeholder">(空格)</div>
-          <div class="chat-input-row">
-            <input class="chat-input" type="text" placeholder="(空格)" />
-            <button class="poe-btn" type="button">(空格)</button>
-          </div>
+          <div id="chatFeed" class="chat-feed"></div>
+          <form id="chatForm" class="chat-input-row">
+            <input id="chatInput" class="chat-input" type="text" maxlength="120" placeholder="和大家聊聊..." />
+            <button class="poe-btn" type="submit">發送</button>
+          </form>
         </section>
 
         <section class="poe-panel side-box">
           <div class="side-header">
             <span>冒險紀錄</span>
-            <span class="muted">(空格)</span>
+            <span class="muted">本次遊玩</span>
           </div>
           <div id="logPanel" class="log-panel"></div>
         </section>
 
         <section class="poe-panel side-box">
           <div class="side-header">
-            <span>(空格)</span>
-            <span class="accent">(空格)</span>
+            <span>經驗加倍</span>
+            <span class="accent">×2</span>
           </div>
-          <div class="muted">(空格)</div>
+          <div class="exp-row"><span>全服</span><span class="accent">+100%</span></div>
+          <div class="exp-row"><span>個人</span><span class="muted">無</span></div>
+          <div class="muted" style="font-size:0.78rem;">僅適用於直接擊殺怪物的經驗值。</div>
         </section>
       </aside>
     </div>
