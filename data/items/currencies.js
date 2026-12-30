@@ -9,7 +9,7 @@ export const CURRENCIES = Object.freeze([
   // 特殊類
   { id: "mirror_of_kalandra", name: "卡蘭德的魔鏡", category: "special", target: "equipment", action: "clone_mirrored", implemented: false, desc: "複製 1 件指定裝備，並加上「已複製」標記。" },
   { id: "orb_of_alchemy", name: "點金石", category: "affix", target: "normal", action: "upgrade_normal_to_rare", implemented: true, desc: "將普通物品升級為稀有物品。" },
-  { id: "vaal_orb", name: "瓦爾寶珠", category: "special", target: "equipment_non_flask", action: "corrupt", implemented: false, desc: "腐化 1 件裝備（藥劑不可用）：可能無變化但標記已汙染、新增/取代瓦爾固定詞綴、傳奇降為稀有，或重骰全部詞綴；腐化後無法再使用任何通貨。" },
+  { id: "vaal_orb", name: "瓦爾寶珠", category: "special", target: "equipment_non_flask", action: "corrupt", implemented: false, desc: "腐化 1 件裝備（藥劑不可用）：可能無變化但標記已汙染、新增/取代瓦爾固定詞綴、傳奇降為稀有，或重骰全部詞綴；腐化後無法再使用任何通貨。???????" },
   { id: "orb_of_chance", name: "機會石", category: "special", target: "normal", action: "chance_rarity", implemented: false, desc: "隨機將普通物品升級為任意稀有度。" },
   { id: "orb_of_regret", name: "後悔石", category: "special", target: "passive_tree", action: "refund_character_passive", implemented: false, desc: "獲得 1 點角色天賦重置點數。" },
   { id: "orb_of_unmaking", name: "撤銷石", category: "special", target: "atlas_tree", action: "refund_atlas_passive", implemented: false, desc: "獲得 1 點輿圖天賦重置點數。" },
@@ -39,8 +39,8 @@ export const CURRENCIES = Object.freeze([
   { id: "elder_exalted_orb", name: "異界尊師的崇高石", category: "influence", target: "rare", action: "add_influence_mod", influence: "elder", implemented: false, desc: "將稀有物品轉化為異界尊師勢力並加上異界尊師詞綴。" },
 
   // 勢力進階
-  { id: "awakener_orb", name: "喚醒者之玉", category: "influence", target: "same_slot_pair", action: "awaken_influence", implemented: false, desc: "摧毀裝備 A 並將其勢力嫁接到同部位裝備 B，重骰為雙勢力稀有裝（通常各留 1 條勢力詞綴）。" },
-  { id: "maven_orb", name: "支配之玉", category: "influence", target: "body_boots_gloves_helmet", action: "elevate_influence_mod", implemented: false, desc: "限身體護甲、鞋子、手套、頭盔：移除 1 條勢力詞綴並升級另 1 條；滿階升為高尚，已高尚則重骰數值。" },
+  { id: "awakener_orb", name: "喚醒者之玉", category: "influence", target: "same_slot_pair", action: "awaken_influence", implemented: false, desc: "摧毀裝備 A 並將其勢力嫁接到同部位裝備 B，重骰為雙勢力稀有裝（通常各留 1 條勢力詞綴）。????????" },
+  { id: "maven_orb", name: "支配之玉", category: "influence", target: "body_boots_gloves_helmet", action: "elevate_influence_mod", implemented: false, desc: "限身體護甲、鞋子、手套、頭盔：移除 1 條勢力詞綴並升級另 1 條；滿階升為高尚，已高尚則重骰數值。????????" },
 
   // 暫無功能（異能／衝突／映像迷霧）
   { id: "lesser_eldritch_ember", name: "低階異能灰燼", category: "eldritch", target: "none", action: "none", implemented: false, desc: "暫無功能。" },
