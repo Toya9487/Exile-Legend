@@ -3,20 +3,185 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PoE Text RPG Lab</title>
+  <title>(空格)</title>
   <link rel="stylesheet" href="./assets/styles/main.css" />
 </head>
 <body>
-  <main class="app">
-    <h1>類 PoE1 文字刷寶實驗室</h1>
-    <div class="actions">
-      <button id="craftBtn" type="button">重骰武器</button>
-      <button id="attackBtn" type="button">攻擊木樁</button>
-      <button id="saveBtn" type="button">存檔</button>
+  <div class="poe-shell">
+    <!-- 頂部列 -->
+    <header class="topbar poe-panel">
+      <div class="brand-wrap">
+        <h1 class="brand-title">(空格)</h1>
+        <span class="sync-badge">(空格)</span>
+      </div>
+      <div class="currency-strip">
+        <span class="cur-item">(空格)</span>
+        <span class="cur-item">(空格)</span>
+        <span class="cur-item">(空格)</span>
+        <span class="cur-item">(空格)</span>
+        <span class="cur-item">(空格)</span>
+      </div>
+    </header>
+
+    <!-- 角色狀態與生命／魔力／經驗條 -->
+    <section class="status-bar poe-panel">
+      <div class="char-meta">
+        <div class="avatar-box">(空格)</div>
+        <div>
+          <div class="char-name">(空格)</div>
+          <div class="char-sub">(空格)</div>
+          <div class="char-sub">(空格)</div>
+        </div>
+      </div>
+      <div class="bars-wrap">
+        <div class="bar-row">
+          <span class="bar-label">生命</span>
+          <div class="bar-track"><div id="hpFill" class="bar-fill hp"></div></div>
+          <span id="hpText" class="bar-val">(空格)</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">魔力</span>
+          <div class="bar-track"><div id="manaFill" class="bar-fill mana"></div></div>
+          <span id="manaText" class="bar-val">(空格)</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">經驗</span>
+          <div class="bar-track"><div id="expFill" class="bar-fill exp"></div></div>
+          <span id="expText" class="bar-val">(空格)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 今日進度 -->
+    <section class="progress-strip poe-panel">
+      <div class="strip-title">今日進度</div>
+      <div class="strip-grid">
+        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
+        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
+        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
+        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
+        <div class="strip-cell"><div>(空格)</div><div class="muted">(空格)</div></div>
+      </div>
+    </section>
+
+    <!-- 副本剩餘 -->
+    <section class="progress-strip poe-panel">
+      <div class="strip-title">副本剩餘</div>
+      <div class="strip-grid">
+        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
+        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
+        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
+        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
+        <div class="strip-cell"><span>(空格)</span><span class="accent">(空格)</span></div>
+      </div>
+    </section>
+
+    <!-- 主分頁列 -->
+    <nav class="main-tabs poe-panel">
+      <button class="tab-btn active" data-tab="adventure" type="button">冒險</button>
+      <button class="tab-btn" data-tab="character" type="button">角色</button>
+      <button class="tab-btn" data-tab="crafting" type="button">工坊</button>
+      <button class="tab-btn" data-tab="passives" type="button">天賦</button>
+      <button class="tab-btn" data-tab="market" type="button">(空格)</button>
+      <button class="tab-btn" data-tab="guild" type="button">(空格)</button>
+      <button id="saveBtn" class="save-btn" type="button">儲存進度</button>
+    </nav>
+
+    <!-- 下方雙欄：左主區 / 右側欄 -->
+    <div class="workspace">
+      <main class="main-col">
+        <!-- 分頁：冒險／戰場 -->
+        <section id="tab-adventure" class="tab-pane active">
+          <div class="banner-card poe-panel">
+            <div class="banner-overlay">
+              <div class="muted">目前所在地</div>
+              <h2 id="zoneTitle" class="zone-title">(空格)</h2>
+              <div class="banner-actions">
+                <select id="tierSelect" class="poe-btn">
+                  <option value="t1">第一階：(空格)</option>
+                  <option value="t2">第二階：(空格)</option>
+                  <option value="t3">第三階：(空格)</option>
+                </select>
+                <button id="attackBtn" class="poe-btn primary" type="button">揮擊目標</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="combatPanel" class="poe-panel"></div>
+
+          <div class="action-grid">
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button id="quickAttackTile" class="tile-btn poe-panel" type="button"><strong>傷害測試</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+            <button class="tile-btn poe-panel" type="button"><strong>(空格)</strong><span>(空格)</span></button>
+          </div>
+        </section>
+
+        <!-- 分頁：角色 -->
+        <section id="tab-character" class="tab-pane poe-panel">
+          <div>(空格)</div>
+        </section>
+
+        <!-- 分頁：工坊 -->
+        <section id="tab-crafting" class="tab-pane">
+          <div id="itemTooltip" class="poe-tooltip"></div>
+          <div class="inline-actions">
+            <button id="craftBtn" class="poe-btn" type="button">改造石</button>
+            <button id="rerollSuffixBtn" class="poe-btn" type="button">塑界後綴石</button>
+          </div>
+        </section>
+
+        <!-- 分頁：天賦 -->
+        <section id="tab-passives" class="tab-pane">
+          <div id="passivePanel" class="poe-panel"></div>
+          <div class="inline-actions">
+            <button id="passiveBtn" class="poe-btn" type="button">點亮下一個連線天賦</button>
+          </div>
+        </section>
+
+        <!-- 其餘預留分頁 -->
+        <section id="tab-market" class="tab-pane poe-panel">(空格)</section>
+        <section id="tab-guild" class="tab-pane poe-panel">(空格)</section>
+      </main>
+
+      <aside class="side-col">
+        <section class="poe-panel side-box">
+          <div class="side-header">
+            <span>(空格)</span>
+            <span class="muted">(空格)</span>
+          </div>
+          <div class="chat-placeholder">(空格)</div>
+          <div class="chat-input-row">
+            <input class="chat-input" type="text" placeholder="(空格)" />
+            <button class="poe-btn" type="button">(空格)</button>
+          </div>
+        </section>
+
+        <section class="poe-panel side-box">
+          <div class="side-header">
+            <span>冒險紀錄</span>
+            <span class="muted">(空格)</span>
+          </div>
+          <div id="logPanel" class="log-panel"></div>
+        </section>
+
+        <section class="poe-panel side-box">
+          <div class="side-header">
+            <span>(空格)</span>
+            <span class="accent">(空格)</span>
+          </div>
+          <div class="muted">(空格)</div>
+        </section>
+      </aside>
     </div>
-    <section id="panels" class="panels"></section>
-    <section id="logPanel" class="log-panel"></section>
-  </main>
+  </div>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

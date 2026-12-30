@@ -1,16 +1,196 @@
+* { box-sizing: border-box; }
+
+html {
+  font-size: clamp(13px, 0.8vw + 10px, 17px);
+}
+
 body {
   margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  background: #101318;
-  color: #e6e9f0;
+  font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+  background: radial-gradient(circle at top, #1d1711 0%, #090807 100%);
+  color: #cfc6b8;
+  min-height: 100vh;
 }
-.app { max-width: 900px; margin: 24px auto; padding: 0 16px; }
-.actions { display: flex; gap: 8px; margin-bottom: 16px; }
-button { padding: 8px 14px; cursor: pointer; }
-.panels, .log-panel {
-  background: #171c24;
-  border: 1px solid #2b3340;
+
+.poe-shell {
+  max-width: min(96vw, 1280px);
+  margin: clamp(10px, 2vw, 24px) auto;
+  padding: 0 clamp(8px, 1.5vw, 16px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.2vw, 14px);
+}
+
+.poe-panel {
+  background: rgba(15, 13, 11, 0.94);
+  border: 1px solid #4d3e2b;
   border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 12px;
+}
+
+/* 頂部列 */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: clamp(10px, 1.4vw, 16px);
+  flex-wrap: wrap;
+}
+.brand-wrap { display: flex; align-items: baseline; gap: 10px; }
+.brand-title {
+  margin: 0;
+  font-size: clamp(1.2rem, 2vw, 1.7rem);
+  color: #e2c078;
+  letter-spacing: 2px;
+}
+.sync-badge { color: #8fa893; font-size: 0.85rem; }
+.currency-strip { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.88rem; color: #d8ceb8; }
+
+/* 角色狀態與血魔經驗條 */
+.status-bar {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: 16px;
+  padding: clamp(12px, 1.5vw, 18px);
+  align-items: center;
+}
+.char-meta { display: flex; gap: 12px; align-items: center; }
+.avatar-box {
+  width: 52px;
+  height: 52px;
+  border: 1px solid #7d623b;
+  border-radius: 6px;
+  background: #1c1610;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  color: #9e8c70;
+}
+.char-name { font-weight: bold; color: #f0e4cc; }
+.char-sub { font-size: 0.84rem; color: #9a8f7e; }
+
+.bars-wrap { display: flex; flex-direction: column; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: 44px 1fr 90px; gap: 10px; align-items: center; font-size: 0.86rem; }
+.bar-track { height: 10px; background: #221d17; border-radius: 999px; overflow: hidden; border: 1px solid #3c3124; }
+.bar-fill { height: 100%; width: 0%; transition: width 0.2s ease; }
+.bar-fill.hp { background: linear-gradient(90deg, #7c1d18, #c93b2b); }
+.bar-fill.mana { background: linear-gradient(90deg, #1b3f7a, #3b78d8); }
+.bar-fill.exp { background: linear-gradient(90deg, #7a5c1b, #d4a64a); }
+.bar-val { text-align: right; color: #e6dcc8; }
+
+/* 進度列 */
+.progress-strip {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  padding: 8px 14px;
+  gap: 12px;
+  font-size: 0.86rem;
+}
+.strip-title { color: #d4b26a; font-weight: bold; }
+.strip-grid { display: grid; grid-template-columns: repeat(5, minmax(110px, 1fr)); gap: 8px; }
+.strip-cell { background: #14110e; border: 1px solid #2e251b; border-radius: 4px; padding: 6px 10px; }
+
+/* 分頁列 */
+.main-tabs { display: flex; gap: 6px; padding: 8px; flex-wrap: wrap; }
+.tab-btn, .save-btn {
+  background: #1a1511;
+  color: #b5aa99;
+  border: 1px solid #483a29;
+  border-radius: 4px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+.tab-btn.active { background: #2c2216; color: #f0cf88; border-color: #b6904d; }
+.save-btn { margin-left: auto; color: #d9c496; }
+
+/* 雙欄工作區 */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.main-col, .side-col { display: flex; flex-direction: column; gap: 12px; }
+
+.tab-pane { display: none; }
+.tab-pane.active { display: flex; flex-direction: column; gap: 12px; }
+
+/* 區域橫幅 */
+.banner-card {
+  min-height: 220px;
+  background:
+    linear-gradient(90deg, rgba(10, 9, 8, 0.92) 0%, rgba(10, 9, 8, 0.45) 65%, rgba(10, 9, 8, 0.25) 100%),
+    repeating-linear-gradient(45deg, #1b1510 0 12px, #14100c 12px 24px);
+  display: flex;
+  align-items: center;
+  padding: 24px;
+}
+.zone-title { margin: 4px 0 14px; font-size: clamp(1.5rem, 2.6vw, 2.2rem); color: #f3e7cf; }
+.banner-actions, .inline-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* 按鈕與方塊網格 */
+.poe-btn {
+  background: #231c15;
+  color: #e6d7b8;
+  border: 1px solid #7d623b;
+  border-radius: 4px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+.poe-btn:hover { border-color: #d4b26a; background: #31271d; }
+.poe-btn.primary { border-color: #b54538; color: #ffd2cc; }
+
+.action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.tile-btn {
+  text-align: left;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #e6dcc8;
+}
+.tile-btn span { font-size: 0.82rem; color: #968b7b; }
+
+/* 裝備框 */
+.poe-tooltip {
+  background: #0c0b0a;
+  border: 2px solid #7d623b;
+  width: min(100%, 480px);
+  text-align: center;
+  padding-bottom: 10px;
+}
+.tooltip-header {
+  background: linear-gradient(90deg, #1b1712 0%, #3d3221 50%, #1b1712 100%);
+  padding: 10px;
+  border-bottom: 1px solid #5c4a32;
+  color: #ffff77;
+  font-weight: bold;
+}
+.tooltip-section { padding: 10px 14px; border-bottom: 1px solid #2e261d; }
+.tooltip-section:last-child { border-bottom: none; }
+.mod-line { color: #8888ff; margin: 3px 0; }
+.mod-tag { color: #8c8273; margin-right: 4px; font-size: 0.84rem; }
+.stat-val { color: #ffffff; }
+
+/* 側欄 */
+.side-box { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.side-header { display: flex; justify-content: space-between; font-weight: bold; color: #e2c078; }
+.chat-placeholder { min-height: 150px; background: #120f0c; border: 1px solid #2b2219; border-radius: 4px; padding: 10px; }
+.chat-input-row { display: flex; gap: 8px; }
+.chat-input { flex: 1; background: #120f0c; border: 1px solid #3c3124; color: #e6dcc8; padding: 8px 10px; border-radius: 4px; }
+.log-panel { font-family: ui-monospace, Consolas, monospace; font-size: 0.84rem; max-height: 260px; overflow: auto; }
+.log-panel pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+
+.muted { color: #968b7b; }
+.accent { color: #79c79b; }
+
+@media (max-width: 900px) {
+  .status-bar { grid-template-columns: 1fr; }
+  .progress-strip { grid-template-columns: 1fr; }
+  .strip-grid { grid-template-columns: repeat(2, 1fr); }
+  .workspace { grid-template-columns: 1fr; }
 }
