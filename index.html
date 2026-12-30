@@ -4,10 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>流亡者傳說 — 文字刷寶與構築實驗室</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./assets/styles/main.css" />
 </head>
 <body>
-  <div class="poe-shell">
+  <!-- PoE1 風格：開機角色選擇大廳 -->
+  <section id="characterSelectScreen" class="char-select-screen" aria-label="角色選擇畫面">
+    <div class="char-select-inner poe-panel">
+      <header class="char-select-header">
+        <div>
+          <div class="muted" style="font-size:0.82rem;letter-spacing:2px;">WRAECLAST ROSTER</div>
+          <h2 class="brand-title" style="margin:2px 0 0;">選擇流亡者</h2>
+        </div>
+        <div class="inline-actions">
+          <button id="openSelectFromGameBtn" class="poe-btn" type="button" hidden>返回主畫面</button>
+          <button id="enterGameBtn" class="poe-btn primary" type="button">進入遊戲</button>
+        </div>
+      </header>
+      <div id="characterSelectBody" class="char-select-body"></div>
+    </div>
+  </section>
+
+  <div id="gameShell" class="poe-shell" hidden>
     <!-- 頂部列 -->
     <header class="topbar poe-panel">
       <div class="brand-wrap">
@@ -22,16 +40,16 @@
       <div class="char-meta">
         <div class="avatar-box">流亡者</div>
         <div>
-          <div class="char-name">無名流亡者</div>
+          <div id="charNameDisplay" class="char-name">無名流亡者</div>
           <div class="char-sub">公會：尚未加入</div>
-          <div id="charMetaSub" class="char-sub">等級 5・冒險者・疲勞 0</div>
+          <div id="charMetaSub" class="char-sub">等級 1・冒險者・疲勞 0</div>
         </div>
       </div>
       <div class="bars-wrap">
         <div class="bar-row">
           <span class="bar-label">生命</span>
           <div class="bar-track"><div id="hpFill" class="bar-fill hp"></div></div>
-          <span id="hpText" class="bar-val">100 / 100</span>
+          <span id="hpText" class="bar-val">125 / 125</span>
         </div>
         <div class="bar-row">
           <span class="bar-label">魔力</span>
@@ -67,6 +85,7 @@
       <button class="tab-btn" data-tab="inventory" type="button">背包</button>
       <button class="tab-btn" data-tab="market" type="button">市集</button>
       <button class="tab-btn" data-tab="guild" type="button">公會</button>
+      <button id="openCharacterLobbyBtn" class="save-btn" type="button">切換角色</button>
       <button id="saveBtn" class="save-btn" type="button">儲存進度</button>
       <button id="resetSaveBtn" class="save-btn" type="button">清除存檔</button>
       <button id="exportSaveBtn" class="save-btn" type="button">匯出存檔</button>
@@ -122,6 +141,7 @@
 
         <!-- 分頁：角色 -->
         <section id="tab-character" class="tab-pane poe-panel">
+          <div id="characterSlotBar" style="padding:16px 16px 0;" hidden></div>
           <div id="characterPanel" style="padding:16px;"></div>
         </section>
 
@@ -129,7 +149,7 @@
         <section id="tab-crafting" class="tab-pane">
           <div id="itemTooltip" class="poe-tooltip"></div>
           <div class="inline-actions">
-            <button id="craftBtn" class="poe-btn" type="button">改造石（重骰武器）</button>
+            <button id="craftBtn" class="poe-btn" type="button">改造石（重骰目標）</button>
             <button id="rerollSuffixBtn" class="poe-btn" type="button">塑界後綴石（保留前綴）</button>
             <button id="rerollPrefixBtn" class="poe-btn" type="button">點金石（保留後綴）</button>
             <button id="exaltBtn" class="poe-btn" type="button">崇高石（增幅詞綴）</button>

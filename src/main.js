@@ -1,16 +1,39 @@
 import { DB } from "../data/manifest.js";
-import { createInitialState, DEFAULT_DAILY_CHECKS, DEFAULT_DUNGEONS } from "./state/store.js";
-import { SAVE_KEY, saveState, loadState, clearSave } from "./state/save.js";
-import { computeStats } from "./systems/stats.js";
-import { resolveAttack } from "./systems/combat.js";
-import { createTriggerBus } from "./systems/triggers.js";
+import { MAP_TIERS, MAP_TIER_ORDER, FACTION_KEYS, ARMOR_POOL } from "../data/mapTiers.js";
 import {
+  CHARACTER_CLASS_LIST,
+  ASCENDANCY_TREES,
+  MAX_ASCENDANCY_POINTS,
+  BASE_RULES,
   MAX_LEVEL,
+  getClassDef,
   getRequiredExpForNextLevel,
   computeEffectiveKillExp,
-} from "./systems/leveling.js";
-import { renderLog } from "./ui/log.js";
+} from "./systems/rules.js";
 import {
+  DEFAULT_ARMOR,
+  DEFAULT_CHARGES,
+  DEFAULT_DAILY_CHECKS,
+  DEFAULT_DUNGEONS,
+  MAX_CHARACTER_SLOTS,
+  SAVE_KEY,
+  createInitialState,
+  createCharacterProfile,
+  normalizeCharacterProfile,
+  saveState,
+  loadState,
+  clearSave,
+  ensureSlotRegistry,
+  createCharacterInSlot,
+  switchActiveSlot,
+  deleteSlot,
+  updateSlotAscendancy,
+  importSlotRegistry,
+} from "./state/store.js";
+import { computeStats } from "./systems/stats.js";
+import { resolveAttack, createTriggerBus } from "./systems/combat.js";
+import {
+  TIER_LABELS,
   rollWeaponMods,
   rerollWeaponSuffixes,
   rerollWeaponPrefixes,
@@ -19,66 +42,82 @@ import {
   rerollArmorSuffixes,
   rerollArmorPrefixes,
   exaltArmorMod,
-} from "./systems/crafting.js";
-import {
-  TIER_LABELS,
   getItemMods,
   getRarityMeta,
   getSlotSummary,
   getSalvageValue,
   formatModDesc,
   formatRollRangeText,
-} from "./systems/itemFormat.js";
+} from "./systems/crafting.js";
 import {
+  renderWingSvg,
   resolveFactionArt,
   getFactionHeaderStyle,
   renderFactionEmblemHtml,
-} from "./systems/factionArt.js";
+  createHoverTooltipController,
+} from "./ui/tooltip.js";
 import { renderInventoryView } from "./ui/inventory.js";
+import { renderCharacterLobby } from "./ui/lobby.js";
+import { renderLog } from "./ui/log.js";
 
-const MAP_TIERS = {
-  t1:  { name: "第一階：暮光木樁", level: 6,  maxHp: 220,    fireRes: 0.25, damage: 12,  baseExp: 180,      rewardPoints: 1 },
-  t2:  { name: "第二階：餘燼守衛", level: 18, maxHp: 520,    fireRes: 0.45, damage: 24,  baseExp: 1450,     rewardPoints: 2 },
-  t3:  { name: "第三階：灰燼領主", level: 35, maxHp: 1100,   fireRes: 0.65, damage: 42,  baseExp: 18500,    rewardPoints: 3 },
-  t4:  { name: "第四階：熔核看守", level: 48, maxHp: 2600,   fireRes: 0.68, damage: 68,  baseExp: 145000,   rewardPoints: 4 },
-  t5:  { name: "第五階：黑曜祭司", level: 58, maxHp: 6200,   fireRes: 0.70, damage: 105, baseExp: 680000,   rewardPoints: 5 },
-  t6:  { name: "第六階：裂隙使徒", level: 67, maxHp: 14500,  fireRes: 0.72, damage: 158, baseExp: 2400000,  rewardPoints: 6 },
-  t7:  { name: "第七階：熾焰化身", level: 75, maxHp: 32000,  fireRes: 0.73, damage: 230, baseExp: 6900000,  rewardPoints: 7 },
-  t8:  { name: "第八階：餘燼君王", level: 82, maxHp: 68000,  fireRes: 0.74, damage: 325, baseExp: 16500000, rewardPoints: 8 },
-  t9:  { name: "第九階：永劫塑界影", level: 90, maxHp: 140000, fireRes: 0.75, damage: 450, baseExp: 36000000, rewardPoints: 9 },
-  t10: { name: "第十階：終焉灰燼神", level: 98, maxHp: 280000, fireRes: 0.75, damage: 620, baseExp: 78000000, rewardPoints: 10 },
-};
+function resolveClassId(inputClassId) {
+  const raw = String(inputClassId ?? "").trim();
+  if (raw && CHARACTER_CLASS_LIST.some((c) => c.id === raw)) return raw;
+  const lower = raw.toLowerCase();
+  const matched = CHARACTER_CLASS_LIST.find(
+    (c) => String(c.id).toLowerCase() === lower || c.name === raw
+  );
+  return matched?.id ?? CHARACTER_CLASS_LIST[0]?.id ?? "scion";
+}
 
-const MAP_TIER_ORDER = Object.keys(MAP_TIERS);
+function buildFreshState(classId = "scion", name = "流亡者") {
+  const resolvedClassId = resolveClassId(classId);
+  const s = createInitialState(DB);
+  s.level = 1;
+  s.exp = 0;
+  s.passivePoints = 0;
+  s.isDualWield = false;
+  s.charges = { ...DEFAULT_CHARGES };
+  s.armor = { ...DEFAULT_ARMOR, ...(ARMOR_POOL[0] ?? {}), mods: [], locked: false, faction: null };
+  s.character = createCharacterProfile(resolvedClassId, name);
+  s.chatMessages = [
+    { author: "奧瑞亞旅人", text: "高階地圖火抗會逼近上限，記得先洗出穿透或補天賦。", time: "剛剛" },
+    { author: "塑界學徒", text: "保留前綴再洗後綴真的比較省通貨。", time: "1 分鐘前" },
+  ];
+  return s;
+}
 
-const FACTION_KEYS = ["crusader", "elder", "hunter", "redeemer", "shaper", "warlord"];
+function normalizeRegistryEmpty(reg) {
+  const base = reg && typeof reg === "object" ? reg : { slots: {}, activeSlotId: null };
+  const slots = base.slots && typeof base.slots === "object" ? base.slots : {};
+  const activeSlotId = slots[base.activeSlotId]
+    ? base.activeSlotId
+    : (Object.keys(slots).find((k) => Boolean(slots[k])) ?? null);
+  return { ...base, slots, activeSlotId };
+}
 
-const ARMOR_POOL = [
-  { name: "破舊鎖甲", life: 25, fireRes: 0.1, mods: [] },
-  { name: "餘燼皮甲", life: 55, fireRes: 0.2, mods: [] },
-  { name: "聖堂戰鎧", life: 95, fireRes: 0.32, mods: [] },
-  { name: "塑界者法袍", life: 130, fireRes: 0.42, mods: [] },
-];
+function hasActiveCharacter() {
+  return Boolean(slotRegistry?.activeSlotId && slotRegistry?.slots?.[slotRegistry.activeSlotId]);
+}
 
-const state = createInitialState(DB);
-state.armor = { ...ARMOR_POOL[0], mods: [], locked: false, faction: null };
+let slotRegistry = normalizeRegistryEmpty(ensureSlotRegistry(buildFreshState));
+let state = buildFreshState(
+  slotRegistry.slots[slotRegistry.activeSlotId]?.profile?.lockedClassId ?? "scion",
+  slotRegistry.slots[slotRegistry.activeSlotId]?.profile?.name ?? "流亡者"
+);
 
-state.chatMessages = [
-  { author: "奧瑞亞旅人", text: "高階地圖火抗會逼近上限，記得先洗出穿透或補天賦。", time: "剛剛" },
-  { author: "塑界學徒", text: "保留前綴再洗後綴真的比較省通貨。", time: "1 分鐘前" },
-];
-
-let passiveTree = { nodes: [] };
+let passiveTree = { nodes: [], links: [] };
 let autoTimer = null;
 let craftTarget = "weapon";
 let isAttacking = false;
 let invFilter = "all";
 let selectedInvIdx = 0;
+let pendingCreateSlotId = null;
+let isLobbyOpen = true;
+let hasEnteredGameOnce = false;
 
 let isAltHeld = false;
 let isAltLocked = false;
-let hoveredTarget = null;
-let pointerPos = { x: 0, y: 0 };
 
 let combatSession = {
   startedAt: Date.now(),
@@ -104,14 +143,23 @@ function syncExpRequirement() {
   if (state.level >= maxLv) state.exp = 0;
 }
 
-function applySavedData(saved) {
-  if (!saved || typeof saved !== "object") return;
+function applySavedData(saved, lockedClassId = null) {
+  const targetClass = resolveClassId(
+    lockedClassId ?? saved?.character?.lockedClassId ?? saved?.character?.classId ?? "scion"
+  );
+  const fresh = buildFreshState(targetClass, saved?.character?.name ?? "流亡者");
+  Object.assign(state, fresh);
+  if (!saved || typeof saved !== "object") {
+    state.level = 1;
+    syncExpRequirement();
+    return;
+  }
   if (saved.weaponBase && typeof saved.weaponBase === "object") {
     state.weaponBase = { ...state.weaponBase, ...saved.weaponBase };
   }
   if (Array.isArray(saved.weaponMods)) state.weaponMods = saved.weaponMods;
   if (saved.armor && typeof saved.armor === "object") {
-    state.armor = { ...ARMOR_POOL[0], mods: [], locked: false, faction: null, ...saved.armor };
+    state.armor = { ...DEFAULT_ARMOR, ...(ARMOR_POOL[0] ?? {}), mods: [], locked: false, faction: null, ...saved.armor };
   }
   if (Array.isArray(saved.inventory)) {
     state.inventory = saved.inventory.map((item) => ({
@@ -132,6 +180,10 @@ function applySavedData(saved) {
   if (typeof saved.playerHp === "number") state.playerHp = saved.playerHp;
   if (typeof saved.mana === "number") state.mana = saved.mana;
   if (typeof saved.maxMana === "number") state.maxMana = saved.maxMana;
+  if (typeof saved.isDualWield === "boolean") state.isDualWield = saved.isDualWield;
+  if (saved.charges && typeof saved.charges === "object") {
+    state.charges = { ...DEFAULT_CHARGES, ...saved.charges };
+  }
   if (typeof saved.currentTier === "string" && MAP_TIERS[saved.currentTier]) {
     state.currentTier = saved.currentTier;
   }
@@ -140,11 +192,22 @@ function applySavedData(saved) {
   }
   if (Array.isArray(saved.dailyChecks)) state.dailyChecks = saved.dailyChecks;
   if (Array.isArray(saved.dungeons)) state.dungeons = saved.dungeons;
+  if (Array.isArray(saved.logs)) state.logs = saved.logs;
+  if (Array.isArray(saved.chatMessages)) state.chatMessages = saved.chatMessages;
+
+  state.character = normalizeCharacterProfile(saved.character, targetClass);
   syncExpRequirement();
 }
 
-applySavedData(loadState());
-syncExpRequirement();
+const initialSlot = slotRegistry.activeSlotId ? slotRegistry.slots[slotRegistry.activeSlotId] : null;
+if (initialSlot) {
+  applySavedData(
+    initialSlot.state ?? loadState(buildFreshState),
+    initialSlot.profile?.lockedClassId ?? "scion"
+  );
+} else {
+  applySavedData(null, "scion");
+}
 
 const triggerBus = createTriggerBus(2);
 triggerBus.on(
@@ -160,9 +223,16 @@ triggerBus.on(
   { id: "coc_fireball", cooldownTurns: 2 }
 );
 
+const selectScreenEl = document.getElementById("characterSelectScreen");
+const selectBodyEl = document.getElementById("characterSelectBody");
+const gameShellEl = document.getElementById("gameShell");
+const enterGameBtn = document.getElementById("enterGameBtn");
+const openSelectFromGameBtn = document.getElementById("openSelectFromGameBtn");
+
 const combatEl = document.getElementById("combatPanel");
 const tooltipEl = document.getElementById("itemTooltip");
 const passiveEl = document.getElementById("passivePanel");
+const characterSlotBarEl = document.getElementById("characterSlotBar");
 const characterEl = document.getElementById("characterPanel");
 const logEl = document.getElementById("logPanel");
 const tierSelectEl = document.getElementById("tierSelect");
@@ -174,12 +244,33 @@ function isDetailShown() {
   return Boolean(isAltHeld || isAltLocked);
 }
 
+const hoverTooltip = createHoverTooltipController({
+  db: DB,
+  getState: () => state,
+  getArmorBonus,
+  getShowDetail: isDetailShown,
+  getIsAltLocked: () => isAltLocked,
+  getIsLobbyOpen: () => isLobbyOpen,
+  getItemMods,
+  getRarityMeta,
+  formatModDesc,
+  formatRollRangeText,
+  maxFireResFallback: BASE_RULES.caps.maxFireRes,
+});
+
+function syncEnterGameButton() {
+  if (!enterGameBtn) return;
+  const ready = hasActiveCharacter();
+  enterGameBtn.disabled = !ready;
+  enterGameBtn.title = ready ? "" : "請先建立流亡者或匯入存檔";
+}
+
 function syncModifierState(nextModifierHeld) {
   const changed = Boolean(nextModifierHeld) !== isAltHeld;
   isAltHeld = Boolean(nextModifierHeld);
   if (changed) {
     renderItemTooltip();
-    renderHoverTooltip();
+    hoverTooltip.render();
   }
 }
 
@@ -189,144 +280,10 @@ function isTypingInField(target) {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
-function renderWingSvg(color, flip = false) {
-  return `
-    <svg class="poe-wing-svg ${flip ? "flip" : ""}" viewBox="0 0 48 24" fill="none" aria-hidden="true">
-      <path d="M46 12C35 11 26 7 15 3L19 10L6 9L14 14L3 16L16 18L24 21C32 18 39 15 46 12Z"
-            fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.4" stroke-linejoin="round"/>
-      <path d="M42 12H16" stroke="${color}" stroke-width="1.1" stroke-opacity="0.75"/>
-    </svg>
-  `;
-}
-
-function ensureHoverTooltipEl() {
-  let el = document.getElementById("poeHoverTooltip");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "poeHoverTooltip";
-    el.className = "poe-hover-tooltip";
-    document.body.appendChild(el);
-  }
-  return el;
-}
-
-function positionHoverTooltip(el) {
-  const rect = el.getBoundingClientRect();
-  const pad = 14;
-  let left = pointerPos.x + 18;
-  let top = pointerPos.y + 18;
-  if (left + rect.width > window.innerWidth - pad) {
-    left = Math.max(pad, pointerPos.x - rect.width - 18);
-  }
-  if (top + rect.height > window.innerHeight - pad) {
-    top = Math.max(pad, window.innerHeight - rect.height - pad);
-  }
-  el.style.left = `${left}px`;
-  el.style.top = `${top}px`;
-}
-
-function resolveHoveredItem() {
-  if (!hoveredTarget) return null;
-  if (hoveredTarget.kind === "equippedWeapon") {
-    return {
-      kind: "weapon",
-      name: state.weaponBase.name,
-      base: state.weaponBase,
-      mods: state.weaponMods ?? [],
-      faction: state.weaponBase?.faction ?? null,
-      factions: state.weaponBase?.factions ?? null,
-    };
-  }
-  if (hoveredTarget.kind === "equippedArmor") {
-    return {
-      kind: "armor",
-      name: state.armor.name,
-      armor: state.armor,
-      faction: state.armor?.faction ?? null,
-      factions: state.armor?.factions ?? null,
-    };
-  }
-  if (hoveredTarget.kind === "inv") {
-    return state.inventory[hoveredTarget.index] ?? null;
-  }
-  return null;
-}
-
-function renderHoverTooltip() {
-  const el = ensureHoverTooltipEl();
-  const item = resolveHoveredItem();
-  if (!item) {
-    el.classList.remove("visible");
-    return;
-  }
-
-  const showDetail = isDetailShown();
-  const isArmor = item.kind === "armor";
-  const mods = getItemMods(item);
-  const rarity = getRarityMeta(mods);
-  const slotLabel = isArmor ? "胸甲" : "武器";
-  const factionArt = resolveFactionArt(item, rarity.key);
-  const headerStyle = getFactionHeaderStyle(factionArt);
-  const subTitle = factionArt.label
-    ? `${slotLabel} · ${rarity.label} · ${factionArt.label}`
-    : `${slotLabel} · ${rarity.label}`;
-
-  const statsHtml = isArmor
-    ? (() => {
-        const bonus = getArmorBonus(item.armor);
-        const life = Math.round((item.armor?.life ?? 0) + bonus.lifeAdd);
-        const res = Math.round(Math.min(0.75, (item.armor?.fireRes ?? 0) + bonus.fireResAdd) * 100);
-        return `<div><span class="poe-hover-stat-label">最大生命：</span><span class="poe-hover-stat-val">+${life}</span></div>
-                <div><span class="poe-hover-stat-label">火焰抗性：</span><span class="poe-hover-stat-val">+${res}%</span></div>`;
-      })()
-    : `<div><span class="poe-hover-stat-label">武器傷害：</span><span class="poe-hover-stat-val">${item.base?.baseMin ?? 0} 至 ${item.base?.baseMax ?? 0}</span></div>
-       <div><span class="poe-hover-stat-label">基礎暴擊率：</span><span class="poe-hover-stat-val">${((item.base?.baseCrit ?? 0) * 100).toFixed(2)}%</span></div>`;
-
-  const modsHtml = mods.length
-    ? mods
-        .map((m) => {
-          const slotText = m.slot === "prefix" ? "前綴" : "後綴";
-          const tierText = m.tier ? `T${m.tier}` : "—";
-          const detail = showDetail
-            ? `<div class="poe-hover-mod-detail">[${slotText} · ${tierText}] ${m.name ?? ""} · ${formatRollRangeText(DB, m)}</div>`
-            : "";
-          return `<div class="poe-hover-mod">${formatModDesc(m)}${detail}</div>`;
-        })
-        .join("")
-    : `<div class="muted">無詞綴</div>`;
-
-  const footerText = isAltLocked
-    ? "已鎖定顯示 T 數與 Roll 區間（再按一次鎖定鈕解除）"
-    : isAltHeld
-      ? "已顯示 T 數與 Roll 區間（放開按鍵隱藏）"
-      : "按住 Alt / Shift 或開啟「T/Roll 鎖定」查看階級與區間";
-
-  el.innerHTML = `
-    <div class="poe-hover-header rarity-${rarity.key} ${factionArt.isDual ? "is-dual" : ""}" style="${headerStyle}">
-      <div class="poe-wings-wrap edge-to-edge">
-        ${renderFactionEmblemHtml(factionArt, renderWingSvg, "left")}
-        <div class="poe-wings-title">
-          <div>${item.name}</div>
-          <div class="poe-faction-badge">${subTitle}</div>
-        </div>
-        ${renderFactionEmblemHtml(factionArt, renderWingSvg, "right")}
-      </div>
-    </div>
-    <div class="poe-hover-section">${statsHtml}</div>
-    <div class="poe-hover-section">${modsHtml}</div>
-    <div class="poe-hover-footer">${footerText}</div>
-  `;
-
-  el.classList.add("visible");
-  positionHoverTooltip(el);
-}
-
 window.addEventListener("mousemove", (e) => {
-  pointerPos = { x: e.clientX, y: e.clientY };
-  const el = document.getElementById("poeHoverTooltip");
-  if (el?.classList.contains("visible")) positionHoverTooltip(el);
+  hoverTooltip.updatePointer(e.clientX, e.clientY);
   const modifierHeld = Boolean(e.altKey || e.shiftKey);
-  if (hoveredTarget && modifierHeld !== isAltHeld) {
+  if (hoverTooltip.getHoveredTarget() && modifierHeld !== isAltHeld) {
     syncModifierState(modifierHeld);
   }
 });
@@ -338,7 +295,7 @@ window.addEventListener(
     const isAltKey = e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight";
     const isShiftKey = e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight";
     if (!isAltKey && !isShiftKey) return;
-    if (hoveredTarget && isAltKey) e.preventDefault();
+    if (hoverTooltip.getHoveredTarget() && isAltKey) e.preventDefault();
     syncModifierState(true);
   },
   { passive: false }
@@ -350,7 +307,7 @@ window.addEventListener(
     const isAltKey = e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight";
     const isShiftKey = e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight";
     if (!isAltKey && !isShiftKey) return;
-    if (hoveredTarget && isAltKey) e.preventDefault();
+    if (hoverTooltip.getHoveredTarget() && isAltKey) e.preventDefault();
     syncModifierState(Boolean(e.altKey || e.shiftKey));
   },
   { passive: false }
@@ -358,9 +315,8 @@ window.addEventListener(
 
 window.addEventListener("blur", () => {
   isAltHeld = false;
-  hoveredTarget = null;
+  hoverTooltip.clearHover();
   renderItemTooltip();
-  renderHoverTooltip();
 });
 
 function applyMapTier(tierKey) {
@@ -405,11 +361,159 @@ function toggleAutoAttack() {
 }
 
 function switchTab(tabKey) {
-  hoveredTarget = null;
-  renderHoverTooltip();
+  hoverTooltip.clearHover();
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabKey));
   document.querySelectorAll(".tab-pane").forEach((c) => c.classList.toggle("active", c.id === `tab-${tabKey}`));
 }
+
+function setLobbyOpen(open) {
+  const nextOpen = open ? true : !hasActiveCharacter();
+  isLobbyOpen = Boolean(nextOpen);
+  if (selectScreenEl) selectScreenEl.hidden = !isLobbyOpen;
+  if (gameShellEl) gameShellEl.hidden = isLobbyOpen;
+  if (openSelectFromGameBtn) openSelectFromGameBtn.hidden = !hasEnteredGameOnce;
+  syncEnterGameButton();
+  if (isLobbyOpen) {
+    stopAutoAttack();
+    hoverTooltip.clearHover();
+    renderCharacterSelectScreen();
+  }
+}
+
+function exportSaveBackup() {
+  if (hasActiveCharacter()) {
+    slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+  }
+  const raw = localStorage.getItem(SAVE_KEY) ?? JSON.stringify(slotRegistry, null, 2);
+  const blob = new Blob([raw], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "poe-save-v4.json";
+  a.click();
+  URL.revokeObjectURL(url);
+  state.logs.unshift("已匯出角色槽備份（poe-save-v4.json）。");
+  refresh();
+}
+
+async function importSaveFromFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object") throw new Error("invalid");
+    stopAutoAttack();
+    triggerBus.resetCooldowns?.();
+    resetCombatSession();
+
+    if (parsed.slots && parsed.activeSlotId) {
+      const regRes = importSlotRegistry(parsed, buildFreshState);
+      if (!regRes.ok) throw new Error("invalid_registry");
+      slotRegistry = normalizeRegistryEmpty(regRes.registry);
+      const active = slotRegistry.activeSlotId ? slotRegistry.slots[slotRegistry.activeSlotId] : null;
+      applySavedData(active?.state, active?.profile?.lockedClassId);
+      applyMapTier(state.currentTier);
+      state.logs.unshift(`已從「${file.name}」還原多槽備份（目前：${slotRegistry.activeSlotId}）。`);
+    } else if (hasActiveCharacter()) {
+      const lockedClassId =
+        slotRegistry.slots[slotRegistry.activeSlotId]?.profile?.lockedClassId ?? "scion";
+      applySavedData(parsed, lockedClassId);
+      slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+      applyMapTier(state.currentTier);
+      state.logs.unshift(`已從「${file.name}」匯入至 ${slotRegistry.activeSlotId}（保留原槽位基礎職業鎖定）。`);
+    } else {
+      throw new Error("no_active_slot");
+    }
+  } catch {
+    state.logs.unshift("匯入失敗：存檔 JSON 格式無效或缺少角色槽。");
+  } finally {
+    pendingCreateSlotId = null;
+    refresh();
+  }
+}
+
+function renderCharacterSelectScreen() {
+  syncEnterGameButton();
+  renderCharacterLobby({
+    container: selectBodyEl,
+    slotRegistry,
+    maxSlots: MAX_CHARACTER_SLOTS,
+    pendingCreateSlotId,
+    classList: CHARACTER_CLASS_LIST,
+    maxAscendancyPoints: MAX_ASCENDANCY_POINTS,
+    getClassDef,
+    normalizeProfile: normalizeCharacterProfile,
+    onSelectSlot: (targetId) => {
+      if (hasActiveCharacter()) {
+        slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+      }
+      const res = switchActiveSlot(targetId, buildFreshState);
+      if (!res.ok) return;
+      slotRegistry = normalizeRegistryEmpty(res.registry);
+      resetCombatSession();
+      applySavedData(res.slot.state, res.slot.profile.lockedClassId);
+      applyMapTier(state.currentTier);
+      refresh();
+    },
+    onOpenCreate: (slotId) => {
+      pendingCreateSlotId = slotId;
+      renderCharacterSelectScreen();
+    },
+    onCancelCreate: () => {
+      if (!hasActiveCharacter()) return;
+      pendingCreateSlotId = null;
+      renderCharacterSelectScreen();
+    },
+    onConfirmCreate: (targetSlot, nameVal, classVal) => {
+      const normalizedClassId = resolveClassId(classVal);
+      pendingCreateSlotId = null;
+      if (hasActiveCharacter()) {
+        slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+      }
+      const res = createCharacterInSlot(targetSlot, normalizedClassId, nameVal, buildFreshState);
+      if (!res.ok) return;
+      slotRegistry = normalizeRegistryEmpty(res.registry);
+      resetCombatSession();
+      applySavedData(res.slot.state, res.slot.profile.lockedClassId);
+      applyMapTier(state.currentTier);
+      state.logs.unshift(`已在 ${targetSlot} 建立 Lv.1「${res.slot.profile.name}」（${res.slot.profile.className}）。`);
+      refresh();
+    },
+    onDeleteSlot: (targetId) => {
+      const res = deleteSlot(targetId, buildFreshState);
+      if (!res.ok) return;
+      slotRegistry = normalizeRegistryEmpty(res.registry);
+      const nextSlot = slotRegistry.activeSlotId ? slotRegistry.slots[slotRegistry.activeSlotId] : null;
+      resetCombatSession();
+      if (nextSlot) {
+        applySavedData(nextSlot.state, nextSlot.profile.lockedClassId);
+      } else {
+        applySavedData(null, "scion");
+        hasEnteredGameOnce = false;
+        setLobbyOpen(true);
+      }
+      applyMapTier(state.currentTier);
+      refresh();
+    },
+    onSaveAll: () => {
+      if (!hasActiveCharacter()) return;
+      slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+      state.logs.unshift(`已將進度儲存至 ${slotRegistry.activeSlotId}。`);
+      refresh();
+    },
+    onExportSave: exportSaveBackup,
+    onImportSaveFile: importSaveFromFile,
+  });
+}
+
+enterGameBtn?.addEventListener("click", () => {
+  if (!hasActiveCharacter()) return;
+  hasEnteredGameOnce = true;
+  setLobbyOpen(false);
+  refresh();
+});
+openSelectFromGameBtn?.addEventListener("click", () => setLobbyOpen(true));
+document.getElementById("openCharacterLobbyBtn")?.addEventListener("click", () => setLobbyOpen(true));
 
 tierSelectEl?.addEventListener("change", (e) => {
   stopAutoAttack();
@@ -418,10 +522,7 @@ tierSelectEl?.addEventListener("change", (e) => {
   refresh();
 });
 
-document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-});
-
+document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 document.getElementById("linkConcEffect")?.addEventListener("change", () => refresh());
 document.getElementById("linkCocFireball")?.addEventListener("change", () => refresh());
 autoAttackBtn?.addEventListener("click", toggleAutoAttack);
@@ -456,20 +557,22 @@ function getArmorBonus(armorObj = state.armor) {
 function getCurrentStats() {
   const concEnabled = document.getElementById("linkConcEffect")?.checked ?? true;
   const armorBonus = getArmorBonus();
+  const baseCap = BASE_RULES.caps.maxFireRes;
   const effectiveArmor = {
     ...state.armor,
     life: (state.armor?.life ?? 0) + armorBonus.lifeAdd,
-    fireRes: Math.min(0.75, (state.armor?.fireRes ?? 0) + armorBonus.fireResAdd),
+    fireRes: Math.min(baseCap, (state.armor?.fireRes ?? 0) + armorBonus.fireResAdd),
   };
 
   const stats = computeStats(
-    { ...state, armor: effectiveArmor },
+    { ...state, baseMaxMana: 50, armor: effectiveArmor },
     { passiveInc: getPassiveInc(), linkMore: concEnabled ? 1.25 : 1 }
   );
-  state.effectiveArmorFireRes = effectiveArmor.fireRes;
+  state.caps = stats.caps;
+  state.effectiveArmorFireRes = Math.min(stats.caps.maxFireRes ?? baseCap, effectiveArmor.fireRes);
   state.armorRegen = armorBonus.regenAdd;
   state.playerMaxHp = Math.round(stats.maxHp);
-  state.maxMana = Math.max(50, Math.round(stats.maxMana ?? state.maxMana ?? 50));
+  state.maxMana = Math.max(50, Math.round(stats.maxMana ?? 50));
   if (state.playerHp > state.playerMaxHp) state.playerHp = state.playerMaxHp;
   if (state.mana > state.maxMana) state.mana = state.maxMana;
   return stats;
@@ -489,7 +592,7 @@ function grantExp(amount) {
     if (!Number.isFinite(need) || need <= 0 || state.exp < need) break;
     state.exp -= need;
     state.level += 1;
-    state.passivePoints += 1;
+    state.passivePoints += BASE_RULES.perLevel.passivePoints;
     leveled += 1;
   }
   syncExpRequirement();
@@ -497,7 +600,12 @@ function grantExp(amount) {
     const stats = getCurrentStats();
     state.playerHp = state.playerMaxHp;
     state.mana = stats.maxMana ?? state.maxMana;
-    state.logs.unshift(`等級提升至 Lv.${state.level}（+${leveled} 天賦點，生命與魔力已回滿）`);
+    const lifeGain = leveled * BASE_RULES.perLevel.maxLife;
+    const manaGain = leveled * BASE_RULES.perLevel.maxMana;
+    const accGain = leveled * BASE_RULES.perLevel.accuracy;
+    state.logs.unshift(
+      `等級提升至 Lv.${state.level}（+${leveled * BASE_RULES.perLevel.passivePoints} 天賦點、+${lifeGain} 生命、+${manaGain} 魔力、+${accGain} 命中率，已回滿）`
+    );
   }
 }
 
@@ -520,10 +628,15 @@ function allocateNodeById(nodeId) {
 }
 
 function rollDroppedWeapon() {
-  const base = DB?.items?.bases?.[0] ?? { id: "wand_base", name: "枯木法杖", baseMin: 10, baseMax: 16, baseCrit: 0.06 };
-  const faction = Math.random() < 0.45
-    ? FACTION_KEYS[Math.floor(Math.random() * FACTION_KEYS.length)]
-    : null;
+  const base = DB?.items?.bases?.[0] ?? {
+    id: "wand_base",
+    name: "枯木法杖",
+    baseMin: 10,
+    baseMax: 16,
+    baseCrit: 0.06,
+  };
+  const faction =
+    Math.random() < 0.45 ? FACTION_KEYS[Math.floor(Math.random() * FACTION_KEYS.length)] : null;
   return {
     uid: `wp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     kind: "weapon",
@@ -538,9 +651,8 @@ function rollDroppedWeapon() {
 function rollDroppedArmor() {
   const pool = ARMOR_POOL.slice(1);
   const picked = pool[Math.floor(Math.random() * pool.length)] ?? ARMOR_POOL[1];
-  const faction = Math.random() < 0.45
-    ? FACTION_KEYS[Math.floor(Math.random() * FACTION_KEYS.length)]
-    : null;
+  const faction =
+    Math.random() < 0.45 ? FACTION_KEYS[Math.floor(Math.random() * FACTION_KEYS.length)] : null;
   return {
     uid: `ar_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     kind: "armor",
@@ -568,7 +680,10 @@ function renderDailyAndDungeons() {
   const dailyEl = document.getElementById("dailyGrid");
   if (dailyEl) {
     dailyEl.innerHTML = state.dailyChecks
-      .map((d, idx) => `<div class="strip-cell clickable" data-daily="${idx}"><div>${d.title}</div><div class="${d.done ? "accent" : "muted"}">${d.status}</div></div>`)
+      .map(
+        (d, idx) =>
+          `<div class="strip-cell clickable" data-daily="${idx}"><div>${d.title}</div><div class="${d.done ? "accent" : "muted"}">${d.status}</div></div>`
+      )
       .join("");
     dailyEl.querySelectorAll("[data-daily]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -588,7 +703,10 @@ function renderDailyAndDungeons() {
   const dungeonEl = document.getElementById("dungeonGrid");
   if (dungeonEl) {
     dungeonEl.innerHTML = state.dungeons
-      .map((dg, idx) => `<div class="strip-cell clickable" data-dungeon="${idx}"><span>${dg.name}</span><span class="${dg.left > 0 ? "accent" : "muted"}">${dg.left} 次</span></div>`)
+      .map(
+        (dg, idx) =>
+          `<div class="strip-cell clickable" data-dungeon="${idx}"><span>${dg.name}</span><span class="${dg.left > 0 ? "accent" : "muted"}">${dg.left} 次</span></div>`
+      )
       .join("");
     dungeonEl.querySelectorAll("[data-dungeon]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -608,26 +726,56 @@ function renderActionTiles() {
   const grid = document.getElementById("actionGrid");
   if (!grid) return;
   const tiles = [
-    { title: "重置每日／副本", desc: "恢復今日進度與次數", onClick: () => { state.dailyChecks = DEFAULT_DAILY_CHECKS.map((d) => ({ ...d })); state.dungeons = DEFAULT_DUNGEONS.map((dg) => ({ ...dg })); state.logs.unshift("已重置每日進度與副本剩餘次數。"); refresh(); } },
+    {
+      title: "重置每日／副本",
+      desc: "恢復今日進度與次數",
+      onClick: () => {
+        state.dailyChecks = DEFAULT_DAILY_CHECKS.map((d) => ({ ...d }));
+        state.dungeons = DEFAULT_DUNGEONS.map((dg) => ({ ...dg }));
+        state.logs.unshift("已重置每日進度與副本剩餘次數。");
+        refresh();
+      },
+    },
     { title: "世界首領", desc: "切換第十階領主", onClick: () => { stopAutoAttack(); applyMapTier("t10"); refresh(); } },
     { title: "傷害測試", desc: "立即揮擊一次", onClick: () => handleAttack() },
     { title: "工坊做裝", desc: "前往洗詞綴", onClick: () => switchTab("crafting") },
     { title: "天賦昇華", desc: "前往分配節點", onClick: () => switchTab("passives") },
     { title: "背包戰利品", desc: "裝備或拆解裝備", onClick: () => switchTab("inventory") },
-    { title: "休息", desc: "回復 30% 生命", onClick: () => { state.playerHp = Math.min(state.playerMaxHp, Math.round(state.playerHp + state.playerMaxHp * 0.3)); refresh(); } },
+    {
+      title: "休息",
+      desc: "回復 30% 生命",
+      onClick: () => {
+        state.playerHp = Math.min(state.playerMaxHp, Math.round(state.playerHp + state.playerMaxHp * 0.3));
+        refresh();
+      },
+    },
     { title: "冥想", desc: "回復魔力", onClick: () => { state.mana = state.maxMana; refresh(); } },
     { title: "酒館", desc: "清除疲勞", onClick: () => { state.fatigue = 0; refresh(); } },
     { title: "復活", desc: "補滿生命與魔力", onClick: () => { state.playerHp = state.playerMaxHp; state.mana = state.maxMana; refresh(); } },
   ];
-  grid.innerHTML = tiles.map((t, i) => `<button class="tile-btn poe-panel" data-tile="${i}" type="button"><strong>${t.title}</strong><span>${t.desc}</span></button>`).join("");
-  grid.querySelectorAll("[data-tile]").forEach((btn) => btn.addEventListener("click", () => tiles[Number(btn.dataset.tile)].onClick()));
+  grid.innerHTML = tiles
+    .map(
+      (t, i) =>
+        `<button class="tile-btn poe-panel" data-tile="${i}" type="button"><strong>${t.title}</strong><span>${t.desc}</span></button>`
+    )
+    .join("");
+  grid.querySelectorAll("[data-tile]").forEach((btn) =>
+    btn.addEventListener("click", () => tiles[Number(btn.dataset.tile)].onClick())
+  );
 }
 
 function renderBars() {
   syncExpRequirement();
   const maxLv = Number.isFinite(MAX_LEVEL) ? MAX_LEVEL : 100;
+  const char = normalizeCharacterProfile(state.character);
+  const nameEl = document.getElementById("charNameDisplay");
+  if (nameEl) nameEl.textContent = char.name;
+
   const metaEl = document.getElementById("charMetaSub");
-  if (metaEl) metaEl.textContent = `等級 ${state.level}・冒險者・疲勞 ${state.fatigue}`;
+  if (metaEl) {
+    const ascLabel = char.ascendancy.name ? `・${char.ascendancy.name}` : "";
+    metaEl.textContent = `等級 ${state.level}・${char.className}${ascLabel}・疲勞 ${state.fatigue}`;
+  }
 
   const hpNow = Math.round(state.playerHp);
   const hpMax = Math.max(1, Math.round(state.playerMaxHp));
@@ -663,8 +811,14 @@ function ensureCraftSwitch() {
     <button id="craftTargetArmorBtn" class="poe-btn" type="button">打造目標：胸甲</button>
   `;
   craftingSection.prepend(bar);
-  document.getElementById("craftTargetWeaponBtn")?.addEventListener("click", () => { craftTarget = "weapon"; refresh(); });
-  document.getElementById("craftTargetArmorBtn")?.addEventListener("click", () => { craftTarget = "armor"; refresh(); });
+  document.getElementById("craftTargetWeaponBtn")?.addEventListener("click", () => {
+    craftTarget = "weapon";
+    refresh();
+  });
+  document.getElementById("craftTargetArmorBtn")?.addEventListener("click", () => {
+    craftTarget = "armor";
+    refresh();
+  });
 }
 
 function renderItemTooltip() {
@@ -673,6 +827,8 @@ function renderItemTooltip() {
   document.getElementById("craftTargetWeaponBtn")?.classList.toggle("primary", craftTarget === "weapon");
   document.getElementById("craftTargetArmorBtn")?.classList.toggle("primary", craftTarget === "armor");
   const showDetail = isDetailShown();
+  const maxFireResCap = state.caps?.maxFireRes ?? BASE_RULES.caps.maxFireRes;
+  const wingRenderer = (color, flip) => renderWingSvg(color, flip, true);
 
   if (craftTarget === "armor") {
     const armor = state.armor;
@@ -684,25 +840,29 @@ function renderItemTooltip() {
     const suffixes = mods.filter((m) => m.slot === "suffix");
     const bonus = getArmorBonus();
     const renderLines = (list, slotLabel) =>
-      list.map((m) => {
-        const tierText = m.tier ? `・${TIER_LABELS[m.tier] ?? `T${m.tier}`}` : "";
-        const tierClass = m.tier ? `tier-${m.tier}` : "";
-        const altRoll = showDetail ? `<div class="poe-hover-mod-detail">${formatRollRangeText(DB, m)}</div>` : "";
-        return `<div class="mod-line ${tierClass}"><span class="mod-tag">[${slotLabel}${tierText}]</span>${formatModDesc(m)}${altRoll}</div>`;
-      }).join("");
+      list
+        .map((m) => {
+          const tierText = m.tier ? `・${TIER_LABELS[m.tier] ?? `T${m.tier}`}` : "";
+          const tierClass = m.tier ? `tier-${m.tier}` : "";
+          const altRoll = showDetail
+            ? `<div class="poe-hover-mod-detail">${formatRollRangeText(DB, m)}</div>`
+            : "";
+          return `<div class="mod-line ${tierClass}"><span class="mod-tag">[${slotLabel}${tierText}]</span>${formatModDesc(m)}${altRoll}</div>`;
+        })
+        .join("");
 
     tooltipEl.innerHTML = `
-      <div class="tooltip-header rarity-${rarity.key} ${factionArt.isDual ? "is-dual" : ""}" style="${headerStyle}">
+      <div class="tooltip-header rarity-${rarity.key} ${factionArt.key ? "has-faction" : ""} ${factionArt.isDual ? "is-dual" : ""}" style="${headerStyle}">
         <div class="poe-wings-wrap edge-to-edge">
-          ${renderFactionEmblemHtml(factionArt, renderWingSvg, "left")}
+          ${renderFactionEmblemHtml(factionArt, wingRenderer, "left")}
           <div class="poe-wings-title">${armor.name}</div>
-          ${renderFactionEmblemHtml(factionArt, renderWingSvg, "right")}
+          ${renderFactionEmblemHtml(factionArt, wingRenderer, "right")}
         </div>
       </div>
       <div class="tooltip-meta">${rarity.label} · ${getSlotSummary(mods, "armor")}${factionArt.label ? ` · ${factionArt.label}` : ""}</div>
       <div class="tooltip-section">
         <div>基底生命：<span class="stat-val">+${Math.round(armor.life + bonus.lifeAdd)}</span></div>
-        <div>火焰抗性：<span class="stat-val">+${Math.round(Math.min(0.75, (armor.fireRes ?? 0) + bonus.fireResAdd) * 100)}%</span></div>
+        <div>火焰抗性：<span class="stat-val">+${Math.round(Math.min(maxFireResCap, (armor.fireRes ?? 0) + bonus.fireResAdd) * 100)}%</span></div>
       </div>
       <div class="tooltip-section">
         ${renderLines(prefixes, "前綴") || ""}
@@ -721,20 +881,24 @@ function renderItemTooltip() {
   const suffixes = state.weaponMods.filter((m) => m.slot === "suffix");
   const renderLines = (list, slotLabel) =>
     list.length
-      ? list.map((m) => {
-          const tierText = m.tier ? `・${TIER_LABELS[m.tier] ?? `T${m.tier}`}` : "";
-          const tierClass = m.tier ? `tier-${m.tier}` : "";
-          const altRoll = showDetail ? `<div class="poe-hover-mod-detail">${formatRollRangeText(DB, m)}</div>` : "";
-          return `<div class="mod-line ${tierClass}"><span class="mod-tag">[${slotLabel}${tierText}]</span>${formatModDesc(m)}${altRoll}</div>`;
-        }).join("")
+      ? list
+          .map((m) => {
+            const tierText = m.tier ? `・${TIER_LABELS[m.tier] ?? `T${m.tier}`}` : "";
+            const tierClass = m.tier ? `tier-${m.tier}` : "";
+            const altRoll = showDetail
+              ? `<div class="poe-hover-mod-detail">${formatRollRangeText(DB, m)}</div>`
+              : "";
+            return `<div class="mod-line ${tierClass}"><span class="mod-tag">[${slotLabel}${tierText}]</span>${formatModDesc(m)}${altRoll}</div>`;
+          })
+          .join("")
       : "";
 
   tooltipEl.innerHTML = `
-    <div class="tooltip-header rarity-${rarity.key} ${factionArt.isDual ? "is-dual" : ""}" style="${headerStyle}">
+    <div class="tooltip-header rarity-${rarity.key} ${factionArt.key ? "has-faction" : ""} ${factionArt.isDual ? "is-dual" : ""}" style="${headerStyle}">
       <div class="poe-wings-wrap edge-to-edge">
-        ${renderFactionEmblemHtml(factionArt, renderWingSvg, "left")}
+        ${renderFactionEmblemHtml(factionArt, wingRenderer, "left")}
         <div class="poe-wings-title">${base.name}</div>
-        ${renderFactionEmblemHtml(factionArt, renderWingSvg, "right")}
+        ${renderFactionEmblemHtml(factionArt, wingRenderer, "right")}
       </div>
     </div>
     <div class="tooltip-meta">${rarity.label} · ${getSlotSummary(state.weaponMods, "weapon")}${factionArt.label ? ` · ${factionArt.label}` : ""}</div>
@@ -754,7 +918,8 @@ function renderCombatPanel(stats) {
   if (!combatEl) return;
   if (zoneTitleEl) zoneTitleEl.textContent = state.enemyName;
   const enemyPct = Math.max(0, Math.min(100, (state.enemyHp / Math.max(1, state.enemyMaxHp)) * 100));
-  const igniteText = state.igniteTurns > 0 ? `｜點燃剩餘 ${state.igniteTurns} 回合（每秒 ${Math.round(state.igniteDps)}）` : "";
+  const igniteText =
+    state.igniteTurns > 0 ? `｜點燃剩餘 ${state.igniteTurns} 回合（每秒 ${Math.round(state.igniteDps)}）` : "";
   const cocEnabled = document.getElementById("linkCocFireball")?.checked ?? true;
   const cdLeft = triggerBus.getCooldown?.("coc_fireball") ?? 0;
   const cocStatus = !cocEnabled ? "已停用" : cdLeft > 0 ? `冷卻剩餘 ${cdLeft} 回合` : "就緒";
@@ -774,6 +939,8 @@ function renderCombatPanel(stats) {
         暴擊率：<span class="stat-val">${(stats.critChance * 100).toFixed(1)}%</span>｜
         暴擊傷害加成：<span class="stat-val">${Math.round(stats.critMulti * 100)}%</span>｜
         火焰穿透：<span class="stat-val">${Math.round(stats.firePen * 100)}%</span>｜
+        命中：<span class="stat-val">${Math.round(stats.accuracy)}</span>｜
+        火抗上限：<span class="stat-val">${Math.round((stats.caps?.maxFireRes ?? 0.75) * 100)}%</span>｜
         火球連線：${cocStatus}
       </div>
       <div style="margin-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#b5aa99;">
@@ -791,23 +958,147 @@ function renderCombatPanel(stats) {
   });
 }
 
-function renderCharacterPanel(stats) {
+function renderCharacterSlotsAndPanel(stats) {
+  const char = normalizeCharacterProfile(state.character);
+  state.character = char;
+  const classDef = getClassDef(char.lockedClassId);
+
+  if (characterSlotBarEl) {
+    characterSlotBarEl.innerHTML = "";
+    characterSlotBarEl.hidden = true;
+    characterSlotBarEl.classList.remove("poe-panel");
+  }
+
   if (!characterEl) return;
   const maxLv = Number.isFinite(MAX_LEVEL) ? MAX_LEVEL : 100;
   const armorFireRes = Math.round((state.effectiveArmorFireRes ?? state.armor?.fireRes ?? 0) * 100);
   const armorLife = Math.round((state.armor?.life ?? 0) + getArmorBonus().lifeAdd);
+
+  const ascButtons = classDef.ascendancies
+    .map((asc) => {
+      const active = char.ascendancy.id === asc.id;
+      return `<button class="poe-btn ${active ? "primary" : ""}" data-select-asc="${asc.id}" type="button">${asc.name}${active ? "（目前）" : ""}</button>`;
+    })
+    .join("");
+
+  const ascTree = ASCENDANCY_TREES[char.ascendancy.id] ?? { nodes: [] };
+  const ascNodesHtml = (ascTree.nodes ?? []).length
+    ? ascTree.nodes
+        .map((n) => {
+          const allocated = char.ascendancy.allocatedNodes.includes(n.id);
+          return `<button class="poe-btn ${allocated ? "primary" : ""}" data-asc-node="${n.id}" ${allocated ? "disabled" : ""} type="button">${n.name}</button>`;
+        })
+        .join("")
+    : `<span class="muted">昇華天賦節點尚未填入（已預留 ${char.ascendancy.id ?? "未選昇華"} 樹結構）。</span>`;
+
   characterEl.innerHTML = `
-    <h3 style="margin:0 0 10px;color:#e2c078;">流亡者面板</h3>
-    <div>等級：Lv.${state.level} / ${maxLv}</div>
-    <div>武器：${state.weaponBase.name}（${state.weaponMods.length} 詞綴）</div>
-    <div>胸甲：${state.armor.name}（+${armorLife} 生命、+${armorFireRes}% 火抗、${(state.armor.mods ?? []).length} 詞綴）</div>
-    <div>平均基礎傷害：${stats.baseDamage.toFixed(1)}</div>
-    <div>增加傷害：+${Math.round(stats.inc * 100)}%</div>
-    <div>更多傷害倍率：${stats.moreProd.toFixed(2)} 倍</div>
-    <div>暴擊率：${(stats.critChance * 100).toFixed(1)}%</div>
-    <div>暴擊傷害加成：${Math.round(stats.critMulti * 100)}%</div>
-    <div>火焰穿透：${Math.round(stats.firePen * 100)}%</div>
+    <h3 style="margin:0 0 10px;color:#e2c078;">流亡者面板（${slotRegistry.activeSlotId ?? "未選取"}）</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+      <div class="poe-panel" style="padding:12px;">
+        <div><strong>基礎職業（不可變）：</strong>${classDef.name}</div>
+        <div>等級：Lv.${state.level} / ${maxLv}</div>
+        <div>初始屬性：力量 ${char.attributes.str}・敏捷 ${char.attributes.dex}・智慧 ${char.attributes.int}</div>
+        <div>武器：${state.weaponBase.name}（${state.weaponMods.length} 詞綴）</div>
+        <div>胸甲：${state.armor.name}（+${armorLife} 生命、+${armorFireRes}% 火抗、${(state.armor.mods ?? []).length} 詞綴）</div>
+      </div>
+      <div class="poe-panel" style="padding:12px;">
+        <div><strong>戰鬥數值</strong></div>
+        <div>平均基礎傷害：${stats.baseDamage.toFixed(1)}</div>
+        <div>增加傷害：+${Math.round(stats.inc * 100)}%</div>
+        <div>更多傷害倍率：${stats.moreProd.toFixed(2)} 倍</div>
+        <div>暴擊率：${(stats.critChance * 100).toFixed(1)}%</div>
+        <div>暴擊傷害加成：${Math.round(stats.critMulti * 100)}%</div>
+        <div>火焰穿透：${Math.round(stats.firePen * 100)}%</div>
+        <div>命中值：${Math.round(stats.accuracy)}｜閃避值：${Math.round(stats.evasion)}</div>
+      </div>
+    </div>
+
+    <div class="poe-panel" style="padding:12px;margin-top:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <strong>昇華職業（3 選 1 可更換）</strong>
+        <span class="muted">昇華點數：可用 ${char.ascendancy.points} / 已取得 ${char.ascendancy.earnedPoints} / 上限 ${MAX_ASCENDANCY_POINTS}</span>
+      </div>
+      <div class="inline-actions" style="margin-top:8px;">${ascButtons}</div>
+      <div class="inline-actions" style="margin-top:8px;">
+        <button id="grantAscPointBtn" class="poe-btn" type="button">測試發放 +2 昇華點</button>
+        <button id="resetAscNodesBtn" class="poe-btn" type="button">重置昇華天賦</button>
+      </div>
+      <div class="inline-actions" style="margin-top:10px;">${ascNodesHtml}</div>
+    </div>
+
+    <div class="poe-panel" style="padding:12px;margin-top:12px;">
+      <strong>血裔昇華（預留空槽）</strong>
+      <div class="muted" style="margin-top:4px;">
+        狀態：${char.bloodlineAscendancy.unlocked ? "已解鎖" : "尚未解鎖"}・路線：${char.bloodlineAscendancy.name ?? "無"}・點數：${char.bloodlineAscendancy.points}
+      </div>
+    </div>
   `;
+
+  characterEl.querySelectorAll("[data-select-asc]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!hasActiveCharacter()) return;
+      const ascId = btn.dataset.selectAsc;
+      const res = updateSlotAscendancy(slotRegistry.activeSlotId, ascId, buildFreshState);
+      if (!res.ok) {
+        state.logs.unshift(`無法切換昇華（${res.reason}）。`);
+        refresh();
+        return;
+      }
+      slotRegistry = normalizeRegistryEmpty(res.registry);
+      state.character = normalizeCharacterProfile(res.slot.profile, res.slot.profile.lockedClassId);
+      state.logs.unshift(
+        `已切換昇華為「${state.character.ascendancy.name}」${res.refunded ? `（退還 ${res.refunded} 點）` : ""}。`
+      );
+      refresh();
+    });
+  });
+
+  characterEl.querySelectorAll("[data-asc-node]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!hasActiveCharacter()) return;
+      const nodeId = btn.dataset.ascNode;
+      const asc = state.character.ascendancy;
+      if (!nodeId || asc.points <= 0 || asc.allocatedNodes.includes(nodeId)) return;
+
+      asc.points -= 1;
+      asc.allocatedNodes.push(nodeId);
+
+      const nextStats = getCurrentStats();
+      state.maxMana = Math.max(50, Math.round(nextStats.maxMana ?? 50));
+      state.mana = Math.min(state.maxMana, state.mana);
+
+      state.logs.unshift(`已點亮昇華天賦：${nodeId}（剩餘 ${asc.points} 點）。`);
+      slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+      refresh();
+    });
+  });
+
+  characterEl.querySelector("#grantAscPointBtn")?.addEventListener("click", () => {
+    if (!hasActiveCharacter()) return;
+    const asc = state.character.ascendancy;
+    const nextEarned = Math.min(MAX_ASCENDANCY_POINTS, asc.earnedPoints + 2);
+    const delta = nextEarned - asc.earnedPoints;
+    asc.earnedPoints = nextEarned;
+    asc.points += delta;
+    state.logs.unshift(
+      delta > 0
+        ? `發放 +${delta} 昇華點數（目前已取得 ${nextEarned}/${MAX_ASCENDANCY_POINTS}）。`
+        : "昇華點數已達上限 8 點。"
+    );
+    slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+    refresh();
+  });
+
+  characterEl.querySelector("#resetAscNodesBtn")?.addEventListener("click", () => {
+    if (!hasActiveCharacter()) return;
+    const asc = state.character.ascendancy;
+    const refunded = asc.allocatedNodes.length;
+    asc.points += refunded;
+    asc.allocatedNodes = [];
+    state.logs.unshift(`已重置昇華天賦，退還 ${refunded} 點昇華點數（不影響等級天賦）。`);
+    slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+    refresh();
+  });
 }
 
 function renderPassivePanel(passiveInc) {
@@ -826,27 +1117,13 @@ function renderPassivePanel(passiveInc) {
 
   passiveEl.innerHTML = `
     <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
-      <div>剩餘天賦點數：<span class="stat-val">${state.passivePoints}</span>｜天賦增加傷害：<span class="stat-val">+${Math.round(passiveInc * 100)}%</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">${nodeButtons || `<span class="muted">尚無天賦節點資料</span>`}</div>
+      <div>剩餘等級天賦點數：<span class="stat-val">${state.passivePoints}</span>｜天賦增加傷害：<span class="stat-val">+${Math.round(passiveInc * 100)}%</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${nodeButtons || `<span class="muted">空白天賦樹（nodes: []），可於 data/passives/tree.json 擴充節點。</span>`}</div>
     </div>
   `;
-  passiveEl.querySelectorAll("[data-node]").forEach((btn) => btn.addEventListener("click", () => allocateNodeById(btn.dataset.node)));
-}
-
-function bindHoverEvents(root) {
-  root?.querySelectorAll("[data-hover-kind]").forEach((el) => {
-    const kind = el.dataset.hoverKind;
-    const index = el.dataset.hoverIndex !== undefined ? Number(el.dataset.hoverIndex) : undefined;
-    el.addEventListener("mouseenter", (e) => {
-      pointerPos = { x: e.clientX, y: e.clientY };
-      hoveredTarget = { kind, index };
-      renderHoverTooltip();
-    });
-    el.addEventListener("mouseleave", () => {
-      hoveredTarget = null;
-      renderHoverTooltip();
-    });
-  });
+  passiveEl.querySelectorAll("[data-node]").forEach((btn) =>
+    btn.addEventListener("click", () => allocateNodeById(btn.dataset.node))
+  );
 }
 
 function renderInventory() {
@@ -856,7 +1133,7 @@ function renderInventory() {
     selectedInvIdx,
     isAltLocked,
     getArmorBonus,
-    bindHoverEvents,
+    bindHoverEvents: hoverTooltip.bindHoverEvents,
     onFilterChange: (nextFilter) => {
       invFilter = nextFilter;
       refresh();
@@ -864,7 +1141,7 @@ function renderInventory() {
     onToggleLockMode: () => {
       isAltLocked = !isAltLocked;
       renderItemTooltip();
-      renderHoverTooltip();
+      hoverTooltip.render();
       refresh();
     },
     onSalvageNonT1: () => {
@@ -886,15 +1163,18 @@ function renderInventory() {
         }
       }
       if (!salvagedCount) {
-        state.logs.unshift(skippedLocked ? `已跳過 ${skippedLocked} 件鎖定裝備，未拆解任何物品。` : "背包內所有裝備都包含 T1 詞綴。");
+        state.logs.unshift(
+          skippedLocked ? `已跳過 ${skippedLocked} 件鎖定裝備，未拆解任何物品。` : "背包內所有裝備都包含 T1 詞綴。"
+        );
       } else {
         state.inventory = kept;
         state.currencies.alteration += gained;
-        state.logs.unshift(`已拆解 ${salvagedCount} 件無 T1 裝備，獲得 ${gained} 枚改造石${skippedLocked ? `（跳過 ${skippedLocked} 件鎖定）` : ""}。`);
+        state.logs.unshift(
+          `已拆解 ${salvagedCount} 件無 T1 裝備，獲得 ${gained} 枚改造石${skippedLocked ? `（跳過 ${skippedLocked} 件鎖定）` : ""}。`
+        );
       }
       selectedInvIdx = 0;
-      hoveredTarget = null;
-      renderHoverTooltip();
+      hoverTooltip.clearHover();
       refresh();
     },
     onSelectItem: (idx, shouldRefresh) => {
@@ -950,8 +1230,7 @@ function renderInventory() {
         state.inventory[idx] = oldWeapon;
         state.logs.unshift(`已裝備武器「${picked.name}」，原武器已放入背包。`);
       }
-      hoveredTarget = null;
-      renderHoverTooltip();
+      hoverTooltip.clearHover();
       refresh();
     },
     onSalvageItem: (idx) => {
@@ -962,8 +1241,7 @@ function renderInventory() {
       state.currencies.alteration += gained;
       state.logs.unshift(`拆解「${picked.name}」，獲得 ${gained} 枚改造石。`);
       selectedInvIdx = 0;
-      hoveredTarget = null;
-      renderHoverTooltip();
+      hoverTooltip.clearHover();
       refresh();
     },
     onSendToCraft: (idx) => {
@@ -997,7 +1275,10 @@ function renderInventory() {
 function renderChat() {
   if (!chatFeedEl) return;
   chatFeedEl.innerHTML = state.chatMessages
-    .map((m) => `<div><span class="chat-msg-author">${m.author}</span> <span class="muted">(${m.time})</span><div>${m.text}</div></div>`)
+    .map(
+      (m) =>
+        `<div><span class="chat-msg-author">${m.author}</span> <span class="muted">(${m.time})</span><div>${m.text}</div></div>`
+    )
     .join("");
 }
 
@@ -1008,17 +1289,19 @@ function refresh() {
   renderActionTiles();
   renderBars();
   renderCombatPanel(stats);
-  renderCharacterPanel(stats);
+  renderCharacterSlotsAndPanel(stats);
   renderItemTooltip();
   renderPassivePanel(getPassiveInc());
   renderInventory();
   renderChat();
   if (logEl) renderLog(logEl, state.logs);
-  renderHoverTooltip();
+  hoverTooltip.render();
+  if (isLobbyOpen) renderCharacterSelectScreen();
+  syncEnterGameButton();
 }
 
 function handleAttack() {
-  if (isAttacking) return;
+  if (isAttacking || !hasActiveCharacter()) return;
   isAttacking = true;
   try {
     state.turnCount += 1;
@@ -1077,7 +1360,7 @@ function handleAttack() {
       }
       let autoSaveNote = "";
       if (state.kills % 3 === 0) {
-        saveState(state);
+        slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
         autoSaveNote = "・已自動存檔";
       }
       statusText = `（擊殺 ${state.enemyName}，+${gainedExp} 經驗、+${reward} 天賦點、+${reward} 混沌石與戰利品${autoSaveNote}）`;
@@ -1110,7 +1393,11 @@ document.getElementById("teleportBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("craftBtn")?.addEventListener("click", () => {
-  if (state.currencies.alteration <= 0) { state.logs.unshift("改造石不足。"); refresh(); return; }
+  if (state.currencies.alteration <= 0) {
+    state.logs.unshift("改造石不足。");
+    refresh();
+    return;
+  }
   state.currencies.alteration -= 1;
   if (craftTarget === "armor") {
     state.armor.mods = rollArmorMods();
@@ -1123,7 +1410,11 @@ document.getElementById("craftBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("rerollSuffixBtn")?.addEventListener("click", () => {
-  if (state.currencies.suffixOrb <= 0) { state.logs.unshift("塑界後綴石不足。"); refresh(); return; }
+  if (state.currencies.suffixOrb <= 0) {
+    state.logs.unshift("塑界後綴石不足。");
+    refresh();
+    return;
+  }
   state.currencies.suffixOrb -= 1;
   if (craftTarget === "armor") {
     state.armor.mods = rerollArmorSuffixes(state.armor.mods ?? []);
@@ -1136,7 +1427,11 @@ document.getElementById("rerollSuffixBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("rerollPrefixBtn")?.addEventListener("click", () => {
-  if (state.currencies.alchemy <= 0) { state.logs.unshift("點金石不足。"); refresh(); return; }
+  if (state.currencies.alchemy <= 0) {
+    state.logs.unshift("點金石不足。");
+    refresh();
+    return;
+  }
   state.currencies.alchemy -= 1;
   if (craftTarget === "armor") {
     state.armor.mods = rerollArmorPrefixes(state.armor.mods ?? []);
@@ -1149,9 +1444,18 @@ document.getElementById("rerollPrefixBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("exaltBtn")?.addEventListener("click", () => {
-  if (state.currencies.exalted <= 0) { state.logs.unshift("崇高石不足。"); refresh(); return; }
-  const res = craftTarget === "armor" ? exaltArmorMod(state.armor.mods ?? []) : exaltWeaponMod(DB, state.weaponMods);
-  if (!res.ok) { state.logs.unshift("詞綴已滿，無法再使用崇高石增幅。"); refresh(); return; }
+  if (state.currencies.exalted <= 0) {
+    state.logs.unshift("崇高石不足。");
+    refresh();
+    return;
+  }
+  const res =
+    craftTarget === "armor" ? exaltArmorMod(state.armor.mods ?? []) : exaltWeaponMod(DB, state.weaponMods);
+  if (!res.ok) {
+    state.logs.unshift("詞綴已滿，無法再使用崇高石增幅。");
+    refresh();
+    return;
+  }
   if (craftTarget === "armor") {
     state.armor.mods = res.mods;
     state.logs.unshift("使用崇高石為胸甲增幅一條新詞綴。");
@@ -1165,7 +1469,11 @@ document.getElementById("exaltBtn")?.addEventListener("click", () => {
 
 document.getElementById("passiveBtn")?.addEventListener("click", () => {
   const candidates = getAvailableNodes();
-  if (!candidates.length) { state.logs.unshift("目前沒有可連線點亮的天賦節點。"); refresh(); return; }
+  if (!candidates.length) {
+    state.logs.unshift("目前沒有可連線點亮的天賦節點。");
+    refresh();
+    return;
+  }
   allocateNodeById(candidates[0].id);
 });
 
@@ -1186,7 +1494,11 @@ document.getElementById("rollDropBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("salvageAllBtn")?.addEventListener("click", () => {
-  if (!state.inventory.length) { state.logs.unshift("背包內沒有可拆解的裝備。"); refresh(); return; }
+  if (!state.inventory.length) {
+    state.logs.unshift("背包內沒有可拆解的裝備。");
+    refresh();
+    return;
+  }
   const kept = [];
   let gained = 0;
   let salvagedCount = 0;
@@ -1200,12 +1512,18 @@ document.getElementById("salvageAllBtn")?.addEventListener("click", () => {
   state.inventory = kept;
   state.currencies.alteration += gained;
   selectedInvIdx = 0;
-  state.logs.unshift(`已拆解 ${salvagedCount} 件裝備，獲得 ${gained} 枚改造石${kept.length ? `（保留 ${kept.length} 件鎖定）` : ""}。`);
+  state.logs.unshift(
+    `已拆解 ${salvagedCount} 件裝備，獲得 ${gained} 枚改造石${kept.length ? `（保留 ${kept.length} 件鎖定）` : ""}。`
+  );
   refresh();
 });
 
 document.getElementById("buyAltBtn")?.addEventListener("click", () => {
-  if (state.currencies.chaos < 3) { state.logs.unshift("混沌石不足 3 枚。"); refresh(); return; }
+  if (state.currencies.chaos < 3) {
+    state.logs.unshift("混沌石不足 3 枚。");
+    refresh();
+    return;
+  }
   state.currencies.chaos -= 3;
   state.currencies.alteration += 5;
   state.logs.unshift("於市集兌換獲得 5 枚改造石。");
@@ -1213,60 +1531,51 @@ document.getElementById("buyAltBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("buySuffixOrbBtn")?.addEventListener("click", () => {
-  if (state.currencies.chaos < 3) { state.logs.unshift("混沌石不足 3 枚。"); refresh(); return; }
+  if (state.currencies.chaos < 3) {
+    state.logs.unshift("混沌石不足 3 枚。");
+    refresh();
+    return;
+  }
   state.currencies.chaos -= 3;
   state.currencies.suffixOrb += 3;
   state.logs.unshift("於市集兌換獲得 3 枚塑界後綴石。");
   refresh();
 });
 
-document.getElementById("saveBtn")?.addEventListener("click", () => { saveState(state); state.logs.unshift("已將完整進度儲存至本機紀錄。"); refresh(); });
+document.getElementById("saveBtn")?.addEventListener("click", () => {
+  if (!hasActiveCharacter()) return;
+  slotRegistry = normalizeRegistryEmpty(saveState(state, slotRegistry.activeSlotId, buildFreshState));
+  state.logs.unshift(`已將進度儲存至 ${slotRegistry.activeSlotId}。`);
+  refresh();
+});
 
 document.getElementById("resetSaveBtn")?.addEventListener("click", () => {
   stopAutoAttack();
   triggerBus.resetCooldowns?.();
   resetCombatSession();
   clearSave();
-  state.logs.unshift("已清除本機存檔、觸發冷卻與戰鬥統計，重新整理後將回到初始狀態。");
+  slotRegistry = normalizeRegistryEmpty(ensureSlotRegistry(buildFreshState));
+  const first = slotRegistry.activeSlotId ? slotRegistry.slots[slotRegistry.activeSlotId] : null;
+  if (first) {
+    applySavedData(first.state, first.profile.lockedClassId);
+  } else {
+    applySavedData(null, "scion");
+    hasEnteredGameOnce = false;
+  }
+  applyMapTier(state.currentTier);
+  state.logs.unshift("已清除全部存檔槽，請建立新角色。");
+  setLobbyOpen(true);
   refresh();
 });
 
-document.getElementById("exportSaveBtn")?.addEventListener("click", () => {
-  saveState(state);
-  const raw = localStorage.getItem(SAVE_KEY) ?? JSON.stringify(state, null, 2);
-  const blob = new Blob([raw], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "poe-save-v4.json";
-  a.click();
-  URL.revokeObjectURL(url);
-  state.logs.unshift("已匯出存檔備份（poe-save-v4.json）。");
-  refresh();
-});
+document.getElementById("exportSaveBtn")?.addEventListener("click", exportSaveBackup);
 
 const importSaveFileEl = document.getElementById("importSaveFile");
 document.getElementById("importSaveBtn")?.addEventListener("click", () => importSaveFileEl?.click());
 importSaveFileEl?.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const text = await file.text();
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object") throw new Error("invalid");
-    stopAutoAttack();
-    triggerBus.resetCooldowns?.();
-    resetCombatSession();
-    applySavedData(parsed);
-    saveState(state);
-    applyMapTier(state.currentTier);
-    state.logs.unshift(`已從「${file.name}」匯入並還原存檔。`);
-  } catch {
-    state.logs.unshift("匯入失敗：存檔 JSON 格式無效。");
-  } finally {
-    e.target.value = "";
-    refresh();
-  }
+  await importSaveFromFile(file);
+  e.target.value = "";
 });
 
 document.getElementById("chatForm")?.addEventListener("submit", (e) => {
@@ -1274,7 +1583,7 @@ document.getElementById("chatForm")?.addEventListener("submit", (e) => {
   const input = document.getElementById("chatInput");
   const text = input?.value.trim();
   if (!text) return;
-  state.chatMessages.push({ author: "無名流亡者", text, time: "剛剛" });
+  state.chatMessages.push({ author: state.character?.name || "流亡者", text, time: "剛剛" });
   input.value = "";
   renderChat();
   if (chatFeedEl) chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
@@ -1293,6 +1602,7 @@ async function init() {
   }
   updateAutoButton();
   refresh();
+  setLobbyOpen(true);
 }
 
 init();

@@ -1,5 +1,7 @@
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html {
   font-size: clamp(13px, 0.8vw + 10px, 17px);
 }
@@ -25,6 +27,73 @@ body {
   background: rgba(15, 13, 11, 0.94);
   border: 1px solid #4d3e2b;
   border-radius: 6px;
+}
+
+/* PoE1 風格：角色選擇大廳 */
+.char-select-screen {
+  min-height: 100vh;
+  padding: clamp(14px, 3vw, 32px);
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 12%, rgba(168, 124, 54, 0.16), transparent 48%),
+    radial-gradient(circle at top, #1d1711 0%, #090807 100%);
+}
+.char-select-inner {
+  width: min(100%, 1080px);
+  padding: clamp(16px, 2.2vw, 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.char-select-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #3c3022;
+  padding-bottom: 14px;
+}
+.char-select-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
+  gap: 16px;
+  align-items: start;
+}
+.char-slot-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.char-slot-card {
+  background: #14110e;
+  border: 1px solid #3d3122;
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+.char-slot-card:hover { border-color: #9e7e46; }
+.char-slot-card.active {
+  border-color: #e2c078;
+  background: #241c13;
+  box-shadow: 0 0 0 1px rgba(226, 192, 120, 0.35) inset;
+}
+.char-slot-card.empty {
+  border-style: dashed;
+  justify-content: space-between;
+}
+.char-preview-box {
+  background: #110e0b;
+  border: 1px solid #4d3e2b;
+  border-radius: 6px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* 頂部列 */
@@ -130,7 +199,7 @@ body {
   gap: 14px;
   align-items: start;
 }
-.main-col, .side-col { display: flex; flex-direction: column; gap: 12px; }
+.main-col, .side-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 .tab-pane { display: none; }
 .tab-pane.active { display: flex; flex-direction: column; gap: 12px; }
@@ -271,6 +340,7 @@ body {
   align-items: center;
   line-height: 1.25;
   padding: 0 8px;
+  min-width: 0;
 }
 
 .poe-faction-slot {
@@ -280,10 +350,7 @@ body {
   flex: 0 0 auto;
 }
 
-.poe-faction-slot.is-left {
-  margin: 0;
-}
-
+.poe-faction-slot.is-left,
 .poe-faction-slot.is-right {
   margin: 0;
 }
@@ -326,6 +393,7 @@ body {
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.92);
   text-align: center;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .poe-hover-tooltip.visible {
@@ -597,6 +665,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow-wrap: anywhere;
 }
 .inv-inspect-header {
   position: relative;
@@ -665,7 +734,16 @@ body {
 .muted { color: #968b7b; }
 .accent { color: #79c79b; }
 
+@media (prefers-reduced-motion: reduce) {
+  .bar-fill,
+  .enemy-hp-fill,
+  .inv-card {
+    transition: none;
+  }
+}
+
 @media (max-width: 900px) {
+  .char-select-body { grid-template-columns: 1fr; }
   .status-bar { grid-template-columns: 1fr; }
   .progress-strip { grid-template-columns: 1fr; }
   .strip-grid { grid-template-columns: repeat(2, 1fr); }

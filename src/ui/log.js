@@ -1,3 +1,5 @@
 export function renderLog(container, logs) {
-  container.innerHTML = `<pre>${logs.slice(0, 25).join("\n")}</pre>`;
+  if (!container) return;
+  const list = Array.isArray(logs) ? logs : [];
+  container.innerHTML = `<pre>${list.slice(0, 25).join("\n")}</pre>`;
 }

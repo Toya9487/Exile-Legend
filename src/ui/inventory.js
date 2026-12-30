@@ -4,20 +4,16 @@ import {
   getSlotSummary,
   getSalvageValue,
   formatModDesc,
-} from "../systems/itemFormat.js";
+} from "../systems/crafting.js";
 import {
+  renderWingSvg,
   resolveFactionArt,
   getFactionHeaderStyle,
   renderFactionEmblemHtml,
-} from "../systems/factionArt.js";
+} from "./tooltip.js";
 
 function renderMiniWingSvg(color, flip = false) {
-  return `
-    <svg class="poe-wing-svg ${flip ? "flip" : ""}" viewBox="0 0 48 24" fill="none" aria-hidden="true">
-      <path d="M46 12C35 11 26 7 15 3L19 10L6 9L14 14L3 16L16 18L24 21C32 18 39 15 46 12Z"
-            fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.4" stroke-linejoin="round"/>
-    </svg>
-  `;
+  return renderWingSvg(color, flip, false);
 }
 
 function getWeaponAvgDmg(base) {
