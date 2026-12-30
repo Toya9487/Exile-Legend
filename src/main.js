@@ -62,7 +62,13 @@ import {
 import { renderInventoryView } from "./ui/inventory.js";
 import { renderCharacterLobby } from "./ui/lobby.js";
 import { renderLog } from "./ui/log.js";
-import "./ui/termGlossary.css";
+if (typeof document !== "undefined" && !document.querySelector('link[data-term-glossary-css]')) {
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = new URL("./ui/termGlossary.css", import.meta.url).href;
+  link.dataset.termGlossaryCss = "true";
+  document.head.appendChild(link);
+}
 import { bindTermPeekPopovers } from "./ui/termGlossary.js";
 
 const SUFFIX_ORB_IMPLEMENTED = isCurrencyImplemented("reroll_suffix");
