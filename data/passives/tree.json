@@ -1,0 +1,6 @@
+{
+  "nodes": [
+    { "id": "start", "name": "起點", "x": 0, "y": 0, "links": ["n_fire_1"] },
+    { "id": "n_fire_1", "name": "火焰學徒", "x": 1, "y": 0, "links": ["start"], "inc": 0.1 }
+  ]
+}
