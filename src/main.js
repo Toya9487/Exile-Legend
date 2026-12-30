@@ -1,4 +1,5 @@
 import { DB } from "../data/manifest.js";
+import { isCurrencyImplemented } from "../data/items/currencies.js";
 import { MAP_TIERS, MAP_TIER_ORDER, FACTION_KEYS, ARMOR_POOL } from "../data/mapTiers.js";
 import {
   CHARACTER_CLASS_LIST,
@@ -42,6 +43,8 @@ import {
   rerollArmorSuffixes,
   rerollArmorPrefixes,
   exaltArmorMod,
+  applyCurrencyCraft,
+  inferItemRarity,
   getItemMods,
   getRarityMeta,
   getSlotSummary,
@@ -59,6 +62,11 @@ import {
 import { renderInventoryView } from "./ui/inventory.js";
 import { renderCharacterLobby } from "./ui/lobby.js";
 import { renderLog } from "./ui/log.js";
+import "./ui/termGlossary.css";
+import { bindTermPeekPopovers } from "./ui/termGlossary.js";
+
+const SUFFIX_ORB_IMPLEMENTED = isCurrencyImplemented("reroll_suffix");
+const SUFFIX_ORB_DISABLED_REASON = "塑界後綴石尚未實裝，暫不開放兌換與使用。";
 
 function resolveClassId(inputClassId) {
   const raw = String(inputClassId ?? "").trim();
@@ -239,6 +247,27 @@ const tierSelectEl = document.getElementById("tierSelect");
 const zoneTitleEl = document.getElementById("zoneTitle");
 const chatFeedEl = document.getElementById("chatFeed");
 const autoAttackBtn = document.getElementById("autoAttackBtn");
+const buySuffixOrbBtn = document.getElementById("buySuffixOrbBtn");
+const rerollSuffixBtn = document.getElementById("rerollSuffixBtn");
+
+function syncCurrencyUiState() {
+  if (buySuffixOrbBtn) {
+    buySuffixOrbBtn.disabled = !SUFFIX_ORB_IMPLEMENTED;
+    buySuffixOrbBtn.setAttribute("aria-disabled", String(!SUFFIX_ORB_IMPLEMENTED));
+    buySuffixOrbBtn.classList.toggle("is-unimplemented", !SUFFIX_ORB_IMPLEMENTED);
+    buySuffixOrbBtn.title = SUFFIX_ORB_IMPLEMENTED ? "" : SUFFIX_ORB_DISABLED_REASON;
+    if (!SUFFIX_ORB_IMPLEMENTED && !buySuffixOrbBtn.dataset.origLabel) {
+      buySuffixOrbBtn.dataset.origLabel = buySuffixOrbBtn.textContent?.trim() || "兌換塑界後綴石";
+    }
+    if (!SUFFIX_ORB_IMPLEMENTED) {
+      buySuffixOrbBtn.textContent = `${buySuffixOrbBtn.dataset.origLabel}（未實裝）`;
+    }
+  }
+  if (rerollSuffixBtn) {
+    rerollSuffixBtn.title = SUFFIX_ORB_IMPLEMENTED ? "" : SUFFIX_ORB_DISABLED_REASON;
+    rerollSuffixBtn.classList.toggle("is-unimplemented", !SUFFIX_ORB_IMPLEMENTED);
+  }
+}
 
 function isDetailShown() {
   return Boolean(isAltHeld || isAltLocked);
@@ -642,7 +671,7 @@ function rollDroppedWeapon() {
     kind: "weapon",
     name: `${base.name}（戰利品）`,
     base: { ...base },
-    mods: rollWeaponMods(DB),
+    mods: rollWeaponMods(DB, base),
     locked: false,
     faction,
   };
@@ -657,20 +686,131 @@ function rollDroppedArmor() {
     uid: `ar_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     kind: "armor",
     name: picked.name,
-    armor: { ...picked, mods: rollArmorMods() },
+    armor: { ...picked, mods: rollArmorMods(DB, picked) },
     locked: false,
     faction,
   };
+}
+
+
+const CURRENCY_REASON_TEXT = Object.freeze({
+  corrupted: "??????????????",
+  not_normal: "?????????????????",
+  not_magic: "??????????",
+  not_rare: "??????????",
+  full: "?????????????",
+  no_pool: "????????????",
+  unsupported_currency: "????????",
+});
+
+function getCurrencyCount(currencyId) {
+  const c = state.currencies ?? {};
+  switch (currencyId) {
+    case "alteration":
+      return Number(c.alteration ?? 0);
+    case "transmutation":
+      return Number(c.transmutation ?? c.alteration ?? 0);
+    case "augmentation":
+      return Number(c.augmentation ?? 0);
+    case "orb_of_alchemy":
+      return Number(c.orbOfAlchemy ?? c.alchemy ?? 0);
+    case "chaos_orb":
+      return Number(c.chaosOrb ?? c.chaos ?? 0);
+    case "exalted_orb":
+      return Number(c.exaltedOrb ?? c.exalted ?? 0);
+    default:
+      return Number(c[currencyId] ?? 0);
+  }
+}
+
+function consumeCurrencyCount(currencyId, amount = 1) {
+  const c = state.currencies;
+  switch (currencyId) {
+    case "alteration":
+      c.alteration = Math.max(0, Number(c.alteration ?? 0) - amount);
+      break;
+    case "transmutation":
+      if (typeof c.transmutation === "number") c.transmutation = Math.max(0, c.transmutation - amount);
+      else c.alteration = Math.max(0, Number(c.alteration ?? 0) - amount);
+      break;
+    case "augmentation":
+      c.augmentation = Math.max(0, Number(c.augmentation ?? 0) - amount);
+      break;
+    case "orb_of_alchemy":
+      if (typeof c.orbOfAlchemy === "number") c.orbOfAlchemy = Math.max(0, c.orbOfAlchemy - amount);
+      else c.alchemy = Math.max(0, Number(c.alchemy ?? 0) - amount);
+      break;
+    case "chaos_orb":
+      if (typeof c.chaosOrb === "number") c.chaosOrb = Math.max(0, c.chaosOrb - amount);
+      else c.chaos = Math.max(0, Number(c.chaos ?? 0) - amount);
+      break;
+    default:
+      c[currencyId] = Math.max(0, Number(c[currencyId] ?? 0) - amount);
+  }
+}
+
+function applyCraftToCurrentTarget(currencyId, label) {
+  if (!isCurrencyImplemented(currencyId)) {
+    state.logs.unshift(`${label}????????????`);
+    refresh();
+    return;
+  }
+  if (getCurrencyCount(currencyId) <= 0) {
+    state.logs.unshift(`${label}???`);
+    refresh();
+    return;
+  }
+
+  const currentItem =
+    craftTarget === "armor"
+      ? {
+          kind: "armor",
+          name: state.armor?.name ?? "??",
+          rarity: inferItemRarity({ kind: "armor", armor: state.armor, rarity: state.armor?.rarity }),
+          corrupted: Boolean(state.armor?.corrupted),
+          locked: Boolean(state.armor?.locked),
+          armor: { ...(state.armor ?? {}), mods: [...(state.armor?.mods ?? [])] },
+        }
+      : {
+          kind: "weapon",
+          name: state.weaponBase?.name ?? "??",
+          base: { ...(state.weaponBase ?? {}) },
+          rarity: inferItemRarity({ kind: "weapon", mods: state.weaponMods, rarity: state.weaponRarity }),
+          corrupted: Boolean(state.weaponCorrupted),
+          locked: false,
+          mods: [...(state.weaponMods ?? [])],
+        };
+
+  const res = applyCurrencyCraft(DB, currentItem, currencyId);
+  if (!res.ok) {
+    state.logs.unshift(CURRENCY_REASON_TEXT[res.reason] ?? `????${label}?${res.reason}??`);
+    refresh();
+    return;
+  }
+
+  consumeCurrencyCount(currencyId, 1);
+  if (craftTarget === "armor") {
+    state.armor = { ...state.armor, ...(res.item.armor ?? {}), rarity: res.item.rarity };
+  } else {
+    state.weaponBase = { ...state.weaponBase, ...(res.item.base ?? {}) };
+    state.weaponMods = res.item.mods ?? [];
+    state.weaponRarity = res.item.rarity;
+  }
+  state.logs.unshift(`??${label}?????????${res.item.rarity}??`);
+  refresh();
 }
 
 function renderCurrencies() {
   const c = state.currencies;
   const el = document.getElementById("currencyStrip");
   if (!el) return;
+  const suffixOrbLabel = SUFFIX_ORB_IMPLEMENTED
+    ? `塑界後綴石 ${c.suffixOrb ?? 0}`
+    : `塑界後綴石 ${c.suffixOrb ?? 0}（未實裝）`;
   el.innerHTML = `
     <span class="cur-pill">混沌石 ${c.chaos}</span>
     <span class="cur-pill">改造石 ${c.alteration}</span>
-    <span class="cur-pill">塑界後綴石 ${c.suffixOrb}</span>
+    <span class="cur-pill ${SUFFIX_ORB_IMPLEMENTED ? "" : "is-unimplemented"}" title="${SUFFIX_ORB_IMPLEMENTED ? "" : SUFFIX_ORB_DISABLED_REASON}">${suffixOrbLabel}</span>
     <span class="cur-pill">點金石 ${c.alchemy}</span>
     <span class="cur-pill">崇高石 ${c.exalted}</span>
   `;
@@ -1284,6 +1424,7 @@ function renderChat() {
 
 function refresh() {
   const stats = getCurrentStats();
+  syncCurrencyUiState();
   renderCurrencies();
   renderDailyAndDungeons();
   renderActionTiles();
@@ -1400,27 +1541,32 @@ document.getElementById("craftBtn")?.addEventListener("click", () => {
   }
   state.currencies.alteration -= 1;
   if (craftTarget === "armor") {
-    state.armor.mods = rollArmorMods();
+    state.armor.mods = rollArmorMods(DB, state.armor);
     state.logs.unshift(`使用改造石重骰胸甲：${state.armor.mods.map((m) => m.name).join("、")}`);
   } else {
-    state.weaponMods = rollWeaponMods(DB);
+    state.weaponMods = rollWeaponMods(DB, state.weaponBase);
     state.logs.unshift(`使用改造石重骰武器：${state.weaponMods.map((m) => m.name).join("、")}`);
   }
   refresh();
 });
 
-document.getElementById("rerollSuffixBtn")?.addEventListener("click", () => {
-  if (state.currencies.suffixOrb <= 0) {
+rerollSuffixBtn?.addEventListener("click", () => {
+  if (!SUFFIX_ORB_IMPLEMENTED) {
+    state.logs.unshift(SUFFIX_ORB_DISABLED_REASON);
+    refresh();
+    return;
+  }
+  if ((state.currencies.suffixOrb ?? 0) <= 0) {
     state.logs.unshift("塑界後綴石不足。");
     refresh();
     return;
   }
   state.currencies.suffixOrb -= 1;
   if (craftTarget === "armor") {
-    state.armor.mods = rerollArmorSuffixes(state.armor.mods ?? []);
+    state.armor.mods = rerollArmorSuffixes(DB, state.armor.mods ?? [], state.armor);
     state.logs.unshift("使用塑界後綴石：保留胸甲前綴並重骰後綴。");
   } else {
-    state.weaponMods = rerollWeaponSuffixes(DB, state.weaponMods);
+    state.weaponMods = rerollWeaponSuffixes(DB, state.weaponMods, state.weaponBase);
     state.logs.unshift("使用塑界後綴石：保留武器前綴並重骰後綴。");
   }
   refresh();
@@ -1434,14 +1580,20 @@ document.getElementById("rerollPrefixBtn")?.addEventListener("click", () => {
   }
   state.currencies.alchemy -= 1;
   if (craftTarget === "armor") {
-    state.armor.mods = rerollArmorPrefixes(state.armor.mods ?? []);
+    state.armor.mods = rerollArmorPrefixes(DB, state.armor.mods ?? [], state.armor);
     state.logs.unshift("使用點金石：保留胸甲後綴並重骰前綴。");
   } else {
-    state.weaponMods = rerollWeaponPrefixes(DB, state.weaponMods);
+    state.weaponMods = rerollWeaponPrefixes(DB, state.weaponMods, state.weaponBase);
     state.logs.unshift("使用點金石：保留武器後綴並重骰前綴。");
   }
   refresh();
 });
+
+
+document.getElementById("transmuteBtn")?.addEventListener("click", () => applyCraftToCurrentTarget("transmutation", "???"));
+document.getElementById("augmentBtn")?.addEventListener("click", () => applyCraftToCurrentTarget("augmentation", "???"));
+document.getElementById("alchemyBtn")?.addEventListener("click", () => applyCraftToCurrentTarget("orb_of_alchemy", "???"));
+document.getElementById("chaosCraftBtn")?.addEventListener("click", () => applyCraftToCurrentTarget("chaos_orb", "???"));
 
 document.getElementById("exaltBtn")?.addEventListener("click", () => {
   if (state.currencies.exalted <= 0) {
@@ -1450,7 +1602,9 @@ document.getElementById("exaltBtn")?.addEventListener("click", () => {
     return;
   }
   const res =
-    craftTarget === "armor" ? exaltArmorMod(state.armor.mods ?? []) : exaltWeaponMod(DB, state.weaponMods);
+    craftTarget === "armor"
+      ? exaltArmorMod(DB, state.armor.mods ?? [], state.armor)
+      : exaltWeaponMod(DB, state.weaponMods, state.weaponBase);
   if (!res.ok) {
     state.logs.unshift("詞綴已滿，無法再使用崇高石增幅。");
     refresh();
@@ -1530,14 +1684,19 @@ document.getElementById("buyAltBtn")?.addEventListener("click", () => {
   refresh();
 });
 
-document.getElementById("buySuffixOrbBtn")?.addEventListener("click", () => {
+buySuffixOrbBtn?.addEventListener("click", () => {
+  if (!SUFFIX_ORB_IMPLEMENTED) {
+    state.logs.unshift(SUFFIX_ORB_DISABLED_REASON);
+    refresh();
+    return;
+  }
   if (state.currencies.chaos < 3) {
     state.logs.unshift("混沌石不足 3 枚。");
     refresh();
     return;
   }
   state.currencies.chaos -= 3;
-  state.currencies.suffixOrb += 3;
+  state.currencies.suffixOrb = (state.currencies.suffixOrb ?? 0) + 3;
   state.logs.unshift("於市集兌換獲得 3 枚塑界後綴石。");
   refresh();
 });
@@ -1594,6 +1753,8 @@ document.getElementById("scrollChatBtn")?.addEventListener("click", () => {
 });
 
 async function init() {
+  bindTermPeekPopovers(document);
+  syncCurrencyUiState();
   try {
     const res = await fetch("./data/passives/tree.json");
     if (res.ok) passiveTree = await res.json();

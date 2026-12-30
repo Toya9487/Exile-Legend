@@ -10,9 +10,63 @@ import {
 import { CHARACTER_CLASSES } from "../systems/classes.js";
 
 export const SAVE_KEY = "poe_save_v4";
+export const SAVE_SCHEMA_VERSION = 1;
 
 function cloneJson(obj) {
   return JSON.parse(JSON.stringify(obj));
+}
+
+function toFiniteNumber(value, fallback = 0) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+export function normalizeItem(rawItem, fallbackSlot = "weapon") {
+  if (!rawItem || typeof rawItem !== "object") return null;
+
+  const rawMods = Array.isArray(rawItem.mods) ? rawItem.mods : [];
+  const mods = rawMods
+    .filter((m) => m && typeof m === "object")
+    .map((m) => ({
+      ...cloneJson(m),
+      slot: m.slot === "suffix" ? "suffix" : "prefix",
+      tier: Math.max(1, Math.floor(toFiniteNumber(m.tier, 1))),
+      value: toFiniteNumber(m.value, 0),
+    }));
+
+  return {
+    ...cloneJson(rawItem),
+    id:
+      typeof rawItem.id === "string" && rawItem.id.trim()
+        ? rawItem.id
+        : `item_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    slot: typeof rawItem.slot === "string" && rawItem.slot ? rawItem.slot : fallbackSlot,
+    rarity: typeof rawItem.rarity === "string" && rawItem.rarity ? rawItem.rarity : "normal",
+    faction: typeof rawItem.faction === "string" && rawItem.faction ? rawItem.faction : null,
+    locked: Boolean(rawItem.locked),
+    mods,
+  };
+}
+
+function normalizeStateItems(rawState) {
+  if (!rawState || typeof rawState !== "object") return rawState;
+  const next = cloneJson(rawState);
+
+  if (Array.isArray(next.inventory)) {
+    next.inventory = next.inventory
+      .map((item) => normalizeItem(item, item?.slot || "weapon"))
+      .filter(Boolean);
+  }
+
+  if (next.equipped && typeof next.equipped === "object") {
+    const eq = {};
+    for (const [slotKey, item] of Object.entries(next.equipped)) {
+      eq[slotKey] = item ? normalizeItem(item, slotKey) : null;
+    }
+    next.equipped = eq;
+  }
+
+  return next;
 }
 
 function loadLegacySave() {
@@ -20,7 +74,8 @@ function loadLegacySave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : null;
+    if (!parsed || typeof parsed !== "object") return null;
+    return normalizeStateItems(parsed);
   } catch {
     return null;
   }
@@ -78,14 +133,32 @@ function createEmptyRegistry() {
     slots[`slot_${i}`] = null;
   }
   return {
+    schemaVersion: SAVE_SCHEMA_VERSION,
     activeSlotId: null,
     slots,
   };
 }
 
+function migrateRegistry(rawRegistry) {
+  const version = toFiniteNumber(rawRegistry?.schemaVersion, 0);
+  let current = rawRegistry && typeof rawRegistry === "object" ? cloneJson(rawRegistry) : {};
+
+  if (version < 1) {
+    current = {
+      schemaVersion: 1,
+      activeSlotId: current.activeSlotId ?? null,
+      slots: current.slots && typeof current.slots === "object" ? current.slots : {},
+    };
+  }
+
+  current.schemaVersion = SAVE_SCHEMA_VERSION;
+  return current;
+}
+
 function normalizeRegistryInMemory(rawRegistry) {
+  const migrated = migrateRegistry(rawRegistry);
   const normalizedSlots = {};
-  const rawSlots = rawRegistry?.slots ?? {};
+  const rawSlots = migrated?.slots ?? {};
 
   for (let i = 1; i <= MAX_CHARACTER_SLOTS; i += 1) {
     const slotId = `slot_${i}`;
@@ -94,12 +167,12 @@ function normalizeRegistryInMemory(rawRegistry) {
       const classId = resolveLockedClassId(entry.profile, entry.state, "scion");
       const profile = mergeCharacterProfile(entry.profile, entry.state.character, classId);
       const state = {
-        ...cloneJson(entry.state),
+        ...normalizeStateItems(entry.state),
         character: cloneJson(profile),
       };
       normalizedSlots[slotId] = {
         slotId,
-        updatedAt: Number.isFinite(Number(entry.updatedAt)) ? Number(entry.updatedAt) : Date.now(),
+        updatedAt: toFiniteNumber(entry.updatedAt, Date.now()),
         profile,
         state,
       };
@@ -108,12 +181,13 @@ function normalizeRegistryInMemory(rawRegistry) {
     }
   }
 
-  let activeSlotId = rawRegistry?.activeSlotId ?? null;
+  let activeSlotId = migrated?.activeSlotId ?? null;
   if (!activeSlotId || !normalizedSlots[activeSlotId]) {
     activeSlotId = Object.keys(normalizedSlots).find((k) => Boolean(normalizedSlots[k])) ?? null;
   }
 
   return {
+    schemaVersion: SAVE_SCHEMA_VERSION,
     activeSlotId,
     slots: normalizedSlots,
   };
@@ -146,7 +220,7 @@ export function ensureSlotRegistry(initialStateFactory = null) {
 export function loadState(initialStateFactory = null) {
   const reg = ensureSlotRegistry(initialStateFactory);
   const active = reg.activeSlotId ? reg.slots?.[reg.activeSlotId] : null;
-  if (active?.state) return cloneJson(active.state);
+  if (active?.state) return normalizeStateItems(active.state);
   return loadLegacySave();
 }
 
@@ -162,9 +236,9 @@ export function saveState(state, slotId = null, initialStateFactory = null) {
   const profile = mergeCharacterProfile(existing?.profile, state?.character, classId);
 
   const snapshot = {
-    ...(existing?.state ? cloneJson(existing.state) : {}),
-    ...cloneJson(state ?? {}),
-    level: Math.max(1, Number(state?.level ?? existing?.state?.level ?? 1) || 1),
+    ...(existing?.state ? normalizeStateItems(existing.state) : {}),
+    ...normalizeStateItems(state ?? {}),
+    level: Math.max(1, Math.floor(toFiniteNumber(state?.level ?? existing?.state?.level ?? 1, 1))),
     character: cloneJson(profile),
   };
 
@@ -199,7 +273,7 @@ export function createCharacterInSlot(slotId, classId, name, initialStateFactory
   const profile = createCharacterProfile(classId, safeName);
   const state =
     typeof initialStateFactory === "function"
-      ? cloneJson(initialStateFactory(classId, safeName))
+      ? normalizeStateItems(initialStateFactory(classId, safeName))
       : {};
   state.level = 1;
   state.exp = 0;
@@ -230,7 +304,7 @@ export function switchActiveSlot(slotId, initialStateFactory) {
   const profile = mergeCharacterProfile(slot.profile, slot.state?.character, classId);
   slot.profile = profile;
   slot.state = {
-    ...cloneJson(slot.state),
+    ...normalizeStateItems(slot.state),
     character: cloneJson(profile),
   };
 
@@ -273,7 +347,7 @@ export function updateSlotAscendancy(slotId, ascendancyId, initialStateFactory) 
   slot.profile = nextProfile;
   slot.updatedAt = Date.now();
   slot.state = {
-    ...cloneJson(slot.state ?? {}),
+    ...normalizeStateItems(slot.state ?? {}),
     character: cloneJson(nextProfile),
   };
   reg.slots[slotId] = slot;

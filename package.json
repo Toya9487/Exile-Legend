@@ -1,0 +1,16 @@
+{
+  "name": "exile-legend",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Exile-Legend text-ARPG data manifest, crafting system, and validation scripts",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "validate": "node tools/validate-data.js",
+    "smoke": "node tools/smoke-crafting.js",
+    "smoke:edges": "node tools/smoke-crafting-edges.js",
+    "test": "node tools/validate-data.js && node tools/smoke-crafting.js && node tools/smoke-crafting-edges.js && node ./tools/smoke-currencies.js && node ./tools/smoke-currency-craft.js"
+  }
+}

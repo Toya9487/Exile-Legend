@@ -1,14 +1,11 @@
 import { MOD_LIMITS, BASE_RULES } from "../src/systems/rules.js";
-import {
-  ARMOR_PREFIX_POOL,
-  ARMOR_SUFFIX_POOL,
-  TIER_LABELS,
-} from "../src/systems/crafting.js";
+import { TIER_LABELS } from "../src/systems/crafting.js";
 
 import { WEAPON_PREFIXES } from "./affixes/prefixes/weapon.js";
 import { ARMOUR_PREFIXES } from "./affixes/prefixes/armour.js";
 import { JEWELLERY_PREFIXES } from "./affixes/prefixes/jewellery.js";
 import { WEAPON_SUFFIXES } from "./affixes/suffixes/weapon.js";
+import { ARMOUR_SUFFIXES } from "./affixes/suffixes/armour.js";
 import { JEWELLERY_SUFFIXES } from "./affixes/suffixes/jewellery.js";
 
 import { ITEM_BASES } from "./items/bases.js";
@@ -38,12 +35,12 @@ export const DB = Object.freeze({
     tiers: MOD_LIMITS.tierWeights,
     prefixes: Object.freeze({
       weapon: WEAPON_PREFIXES,
-      armour: [...ARMOUR_PREFIXES, ...ARMOR_PREFIX_POOL],
+      armour: ARMOUR_PREFIXES,
       jewellery: JEWELLERY_PREFIXES,
     }),
     suffixes: Object.freeze({
       weapon: WEAPON_SUFFIXES,
-      armour: ARMOR_SUFFIX_POOL,
+      armour: ARMOUR_SUFFIXES,
       jewellery: JEWELLERY_SUFFIXES,
     }),
   }),
@@ -62,4 +59,4 @@ export const DB = Object.freeze({
   }),
 });
 
-export { AFFIX_RULES, MOD_LIMITS };
+export { AFFIX_RULES, MOD_LIMITS, TIER_LABELS };
